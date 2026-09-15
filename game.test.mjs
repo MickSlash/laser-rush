@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generate, player, step, advance, active, warning, botInput, DT } from './game.mjs';
+import { reconcile, interpolate } from './netcode.mjs';
+
+test('500 percorsi riproducibili con salti raggiungibili', () => {
+  for (let seed = 0; seed < 100; seed++) for (let r = 1; r <= 5; r++) {
+    const l = generate(seed, r); assert.deepEqual(l, generate(seed, r));
+    for (let i = 1; i < l.platforms.length; i++) {
+      const a = l.platforms[i - 1], b = l.platforms[i], dy = b.y - a.y;
+      const flight = (590 + Math.sqrt(590 ** 2 + 2 * 1550 * dy)) / 1550;
+      assert.ok(b.x - (a.x + a.w) < 290 * flight - 35);
+    }
+  }
+  assert.notDeepEqual(generate(1, 1), generate(2, 1));
+  assert.ok(generate(1, 5).hazards.length > generate(1, 1).hazards.length);
+});
+test('1500 gare bot: completamento reale con collisioni e difficoltà diverse', () => {
+  const totals = {};
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    let time = 0, deaths = 0;
+    for (let seed = 0; seed < 100; seed++) for (let round = 1; round <= 5; round++) {
+      const l = generate(seed, round), p = player('bot', 'Bot', 0);
+      p.difficulty = difficulty; p.botIndex = seed % 7;
+      for (let i = 0; i < 10800 && p.finish === null; i++) {
+        p.input = botInput(p, l, i * DT); step(p, l, DT, i * DT);
+      }
+      assert.notEqual(p.finish, null, `${difficulty}, seed ${seed}, round ${round}`);
+      assert.ok(p.x >= l.finish); time += p.finish; deaths += p.deaths;
+    }
+    totals[difficulty] = { time, deaths };
+  }
+  assert.ok(totals.easy.time > totals.normal.time);
+  assert.ok(totals.normal.time > totals.hard.time);
+  assert.ok(totals.easy.deaths > 0);
+  assert.equal(totals.hard.deaths, 0);
+});
+test('tutte le trappole causano morte e respawn iniziale', () => {
+  for (const type of ['laser', 'lava', 'acid', 'spikes', 'electric']) {
+    const p = player('a', 'A', 0); p.x = 500; p.y = 400;
+    const h = { x: 480, y: 380, w: 100, h: 100, type, phase: 1 };
+    const l = { round: 1, platforms: [], pads: [], hazards: [h], finish: 1000 };
+    assert.ok(active(h, 0, 1)); step(p, l, DT, 0);
+    assert.equal(p.deaths, 1); assert.equal(p.deathType, type);
+    for (let i = 0; i < 52; i++) step(p, l, DT, 0);
+    assert.equal(p.x, 70); assert.equal(p.deaths, 1);
+  }
+});
+const flat = () => ({ round: 1, platforms: [{ x: 0, y: 440, w: 3000 }], pads: [], hazards: [], finish: 2900 });
+test('salto anticipato e tolleranza al bordo', () => {
+  const p = player('a', 'A', 0), l = flat(); p.y = 403; p.vy = 100; p.input.jump = true;
+  for (let i = 0; i < 4; i++) step(p, l, DT, 0);
+  assert.ok(p.vy < 0, 'il salto premuto prima di atterrare deve partire');
+  p.y = 406; p.vy = 0; p.ground = false; p.coyote = .07; p.jumpHeld = false;
+  step(p, l, DT, 0); assert.ok(p.vy < 0);
+});
+test('scatto con cooldown e collisioni attive', () => {
+  const p = player('a', 'A', 0), l = flat(); p.input = { right: true, dash: true };
+  step(p, l, DT, 0); assert.equal(p.vx, 530); assert.ok(p.dashCooldown > 2);
+  for (let i = 0; i < 20; i++) step(p, l, DT, 0);
+  assert.equal(p.vx, 290); const cooldown = p.dashCooldown;
+  p.input.dash = false; step(p, l, DT, 0); p.input.dash = true; step(p, l, DT, 0);
+  assert.ok(p.dashCooldown < cooldown);
+  l.hazards = [{ type: 'spikes', x: p.x + 2, y: p.y, w: 40, h: 50 }];
+  step(p, l, DT, 0); assert.equal(p.deaths, 1);
+});
+test('preavviso prima di laser e fulmini', () => {
+  for (const type of ['laser', 'electric']) {
+    const h = { type, phase: 0 }; let warned = false;
+    for (let t = 0; t < 10; t += .05) if (warning(h, t, 5)) { assert.equal(active(h, t, 5), false); assert.equal(active(h, t + .35, 5), true); warned = true; }
+    assert.ok(warned);
+  }
+});
+test('180 secondi: nessun arrivo tardivo, spettatori esclusi dalla gara', () => {
+  const a = player('a', 'A', 0), b = player('b', 'B', 1), s = player('s', 'S', 2);
+  a.finish = 20; b.x = 2899; b.y = 406; b.input.right = true; s.spectator = true;
+  const r = { phase: 'race', round: 1, started: 0, players: [a, b, s], level: flat() };
+  advance(r, 180001); assert.equal(r.phase, 'results'); assert.ok(b.eliminated); assert.equal(b.finish, null); assert.ok(!s.eliminated); assert.equal(r.ended, 180); assert.ok(r.nextAt > 180001);
+});
+test('cinque round, eliminazione persistente e primo arrivato in finale', () => {
+  const a = player('a', 'A', 0), b = player('b', 'B', 1); b.eliminated = true;
+  for (let round = 1; round <= 5; round++) {
+    a.finish = 40; const r = { phase: 'race', round, started: 0, players: [a, b], level: flat() };
+    advance(r, 41000); assert.equal(r.phase, round === 5 ? 'over' : 'results'); assert.ok(b.eliminated);
+    if (round === 5) assert.equal(r.winner, 'a');
+  }
+});
+test('predizione e riconciliazione con 120 ms di comandi non confermati', () => {
+  const l = flat(), authoritative = player('a', 'A', 0); authoritative.y = 406; authoritative.ground = true;
+  const expected = structuredClone(authoritative), commands = [];
+  for (let i = 1; i <= 12; i++) {
+    const input = { right: true, jump: i === 3, dash: i === 6 }; commands.push({ seq: i, input });
+    expected.input = input; step(expected, l, DT, i * DT);
+    if (i <= 5) { authoritative.input = input; step(authoritative, l, DT, i * DT); authoritative.ack = i; }
+  }
+  const result = reconcile(authoritative, commands, l, 5 * DT);
+  assert.equal(result.pending.length, 7); assert.equal(result.player.x, expected.x); assert.equal(result.player.y, expected.y);
+});
+test('interpolazione fluida senza attraversare un respawn', () => {
+  const a = { x: 100, y: 100, deaths: 0, dead: 0 }, b = { ...a, x: 115, y: 106 };
+  assert.equal(interpolate(a, b, 1 / 3).x, 105);
+  assert.equal(interpolate(a, { ...b, x: 70, deaths: 1 }, .2).x, 70);
+});

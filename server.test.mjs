@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WebSocket } from 'ws';
+import { server, shutdown } from './server.mjs';
+
+test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessione', async () => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port, connections = [];
+  async function request(path, b, token) {
+    const res = await fetch(base + '/api/' + path, { method: b === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, ...(b === undefined ? {} : { body: JSON.stringify(b) }) });
+    return { status: res.status, body: await res.json() };
+  }
+  function connect(token) {
+    const ws = new WebSocket(base.replace('http', 'ws') + '/ws'), messages = [], listeners = [];
+    connections.push(ws);
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token })));
+    ws.on('message', raw => { const data = JSON.parse(raw); messages.push(data); listeners.forEach(fn => fn(data)); });
+    return { ws, messages, wait(predicate, timeout = 5500) {
+      const found = messages.find(predicate); if (found) return Promise.resolve(found);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Timeout messaggio WebSocket')), timeout);
+        listeners.push(data => { if (predicate(data)) { clearTimeout(timer); resolve(data); } });
+      });
+    } };
+  }
+  try {
+    const a = (await request('join', { name: 'Host' })).body;
+    const b = (await request('join', { name: 'Ospite', code: a.room.code })).body;
+    assert.notEqual(a.id, a.token);
+    assert.equal((await request('session', undefined, a.id)).status, 401, 'ID pubblico inutilizzabile come credenziale');
+    assert.equal((await request('bots', { count: 2, difficulty: 'hard' }, b.token)).status, 403);
+    assert.equal((await request('bots', { count: 2, difficulty: 'hard' }, a.token)).status, 200);
+    assert.equal((await request('start', {}, a.token)).status, 409, 'attende giocatori pronti');
+    assert.equal((await request('ready', { ready: true }, b.token)).status, 200);
+    const s = (await request('join', { name: 'Osservatore', code: a.room.code, spectator: true })).body;
+    const ca = connect(a.token), cb = connect(b.token), cs = connect(s.token);
+    await ca.wait(m => m.type === 'state'); await cb.wait(m => m.type === 'state'); await cs.wait(m => m.type === 'state');
+    assert.equal((await request('start', {}, b.token)).status, 403);
+    assert.equal((await request('start', {}, a.token)).status, 200);
+    const first = await ca.wait(m => m.state?.phase === 'countdown');
+    assert.ok(first.state.level.platforms.length > 10); assert.equal(first.state.players.filter(p => p.bot).length, 2);
+    const text = JSON.stringify(first); for (const credential of [a.token, b.token, s.token]) assert.ok(!text.includes(credential));
+    const next = await ca.wait(m => m.state?.phase === 'countdown' && !Object.hasOwn(m.state, 'level'));
+    assert.ok(JSON.stringify(next).length < text.length);
+    const running = await ca.wait(m => m.state?.phase === 'race');
+    const initial = running.state.players.find(p => p.id === a.id).x;
+    ca.ws.send(JSON.stringify({ type: 'input', seq: 1, right: true, x: 999999, finish: 0 }));
+    const moved = await ca.wait(m => m.state?.players.some(p => p.id === a.id && p.ack === 1 && p.x > initial));
+    assert.ok(moved.state.players.find(p => p.id === a.id).x < 200);
+    cs.ws.send(JSON.stringify({ type: 'input', seq: 1, right: true }));
+    const botMoved = await ca.wait(m => m.state?.players.some(p => p.bot && p.x > 160));
+    const spec = botMoved.state.players.find(p => p.id === s.id); assert.equal(spec.x, 70); assert.equal(spec.ack, 0);
+    assert.equal((await request('join', { code: a.room.code })).status, 409);
+    assert.equal((await request('join', { code: a.room.code, spectator: true })).status, 200);
+    const disconnected = new Promise(r => ca.ws.once('close', r)); ca.ws.close(); await disconnected;
+    const restored = (await request('session', undefined, a.token)).body; assert.equal(restored.id, a.id); assert.equal(restored.room.code, a.room.code);
+    const replacement = connect(a.token); assert.equal((await replacement.wait(m => m.type === 'state')).state.phase, 'race');
+    assert.equal((await request('leave', {}, a.token)).status, 200);
+    assert.equal((await request('session', undefined, a.token)).status, 401);
+    const hostTransfer = await cb.wait(m => m.state?.host === b.id); assert.equal(hostTransfer.state.host, b.id);
+  } finally { for (const ws of connections) ws.terminate(); await shutdown(); }
+});

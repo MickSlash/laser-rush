@@ -1,0 +1,87 @@
+# LASER RUSH 2
+
+Platform multiplayer browser per otto partecipanti (umani, bot e spettatori), ispirato ai disegni originali: conifere, acido, bolle, fulmini, laser, trampolini, spuntoni e lava.
+
+## Gioca
+
+Richiede Node.js 22 o superiore. Su Windows puoi aprire **AVVIA_GIOCO.cmd**, che installa la dipendenza WebSocket `ws` dal registro npm se manca e poi avvia il server.
+
+Oppure usa:
+
+```sh
+npm ci
+npm start
+```
+
+Se hai Node ma non npm:
+
+```sh
+node scripts/install.mjs
+node server.mjs
+```
+
+Apri **http://127.0.0.1:3000**, scegli il nome e crea una stanza. Nella lobby scegli **numero e difficoltà dei bot**, premi **Applica**, poi **Avvia la gara**. Il limite di otto posti include gli spettatori. Un umano che entra in una lobby piena sostituisce un bot. Gli ospiti umani devono premere **Sono pronto**; bot e spettatori non bloccano l'avvio.
+
+Per guardare una gara senza correre, seleziona **Entra come spettatore** prima di creare o raggiungere la stanza. Puoi così creare una gara di soli bot da osservare. Puoi anche entrare da spettatore durante una gara, se ci sono posti liberi.
+
+### Comandi
+
+| Azione | Tastiera | Touch |
+|---|---|---|
+| Movimento | A / D oppure ← / → | ← / → |
+| Salto | Spazio, W oppure ↑ | ↑ |
+| Scatto | Shift oppure X | ϟ |
+| Cambia runner osservato | Q / E | Frecce del selettore spettatore |
+
+- Scatto di 0,16 secondi, con ricarica di 2,2 secondi. Non rende invulnerabili.
+- Piccola tolleranza dopo il bordo e per il salto premuto poco prima dell'atterraggio.
+- I trampolini danno automaticamente un salto più alto.
+- Dopo il traguardo o l'eliminazione appare il selettore **Runner da seguire**, utilizzabile anche con i pulsanti precedente/successivo.
+- **Esci** libera il posto. Se esce il creatore, il ruolo passa a un altro umano.
+
+## Regole
+
+- Cinque round procedurali condivisi, con ambientazioni diverse e finale più lunga, con laser più rapidi.
+- Tre minuti per round, preceduti da un conto alla rovescia di tre secondi.
+- Chi arriva entro il limite si qualifica; gli altri vengono eliminati. Se tutti arrivano, il round termina prima.
+- Il round successivo parte automaticamente dopo nove secondi. Il creatore può anticiparlo.
+- Nella finale vince il primo al traguardo. Se nessuno arriva, non c'è vincitore.
+- Ogni morte causa taglio, fusione o un'altra animazione stilizzata, poi respawn all'inizio del round. Il tempo continua a scorrere.
+- I bot hanno gli stessi movimenti e collisioni degli umani. I bot facili esitano e possono sbagliare un salto; imparano dopo una morte. Gli esperti sono più precisi. Non usano teletrasporti o invulnerabilità.
+- Il podio mostra ordine e tempi di arrivo. Laser e fulmini lampeggiano durante il preavviso di attivazione.
+
+## Rete locale e HTTPS
+
+Su altri dispositivi della stessa rete apri `http://IP-DEL-PC:3000` e inserisci il codice stanza. Un invito copiato da `127.0.0.1` vale solo sullo stesso computer: per inviti LAN apri prima il gioco tramite l'IP del computer. Il firewall deve consentire la porta 3000.
+
+Per Internet è incluso **render.yaml** per un Web Service Render gratuito a Francoforte. Carica il progetto su GitHub, collega il repository a Render con il Blueprint, oppure configura:
+
+- Runtime: Node; piano: Free; regione: Frankfurt.
+- Build: `npm ci --omit=dev`.
+- Start: `node server.mjs`.
+- Health check: `/health`.
+- Il server usa `PORT` assegnata dall'host. Il browser usa automaticamente WSS quando la pagina è HTTPS.
+
+La configurazione è pronta, ma la presenza di questi file non significa che il gioco sia già pubblicato. HTTPS viene gestito dall'host. Usa una sola istanza: le stanze sono in memoria e un riavvio le cancella. Un hosting gratuito può sospendersi o riavviarsi; non garantisce partite ininterrotte.
+
+## Fluidità e sessioni
+
+- Simulazione sul server a 60 Hz con passo fisso e recupero limitato dei ritardi.
+- Comandi WebSocket a 60 Hz e stati a 20 Hz. Il percorso viene trasmesso all'inizio, al cambio round e alla riconnessione.
+- Predizione immediata del personaggio locale, replay dei comandi non confermati e correzioni visive graduali.
+- Interpolazione degli altri runner con un buffer di 100 ms. Le teletraslazioni di respawn restano istantanee.
+- ID pubblici separati dai token segreti. Il token è conservato solo nella sessione della scheda; non viene inviato nella classifica o nell'URL WebSocket.
+- Recupero automatico dopo un ricaricamento della pagina o una breve disconnessione. Hai 60 secondi per riconnetterti prima che il posto venga liberato. Chiudere definitivamente la scheda può perdere il token.
+- Limiti su messaggi, creazione delle stanze, payload e code di input. Le posizioni inviate da un client non vengono accettate.
+
+Le prestazioni su Internet dipendono da ping, dispositivo e host. La verifica locale non è un benchmark di capacità del piano gratuito. Per più istanze occorrono assegnazione delle stanze e coordinamento fra server.
+
+## Verifica
+
+```sh
+node --test
+```
+
+I test coprono 500 percorsi, 1.500 gare complete con bot, collisioni, respawn, scatto, tolleranza dei salti, deadline, cinque round, spettatori, interpolazione e replay di comandi non confermati. L'integrazione usa client WebSocket reali per verificare autenticazione, autorizzazioni del creatore, bot, pronti, ingresso da spettatore, invio del percorso, input, riconnessione e passaggio del ruolo di creatore.
+
+I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica è disegnata via Canvas e non richiede download delle fotografie originali.
