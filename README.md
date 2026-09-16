@@ -95,7 +95,7 @@ I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggi
 - La motosega riprende la guida blu, i denti irregolari e la spirale del disegno: la lama gira e scorre avanti e indietro. Toccarla causa il taglio e il respawn iniziale.
 - Teschioragno: pattugliamento oscillante, zampe alternate, mandibola mobile e fluttuazione. Belva: pattugliamento con cambio direzione, passi, braccia, coda e respiro animati. Il contatto con il corpo è letale; i nemici vanno evitati con salto o trampolino.
 - Il movimento dei nemici e le collisioni usano lo stesso tempo e la stessa geometria su server e browser. Gli sprite sono animati per parti via Canvas, senza video o download di fotogrammi durante la partita.
-- Verifica aggiornamento: 21 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
+- Verifica aggiornamento: 26 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
 
 ## Nemici che attaccano
 
@@ -114,3 +114,12 @@ I round introducono rispettivamente 3, 3, 4, 4 e 2 nemici nuovi. Tutti i 16 tipi
 `bestiary.mjs` contiene movimenti e attacchi distinti: cariche, balzi, pugno telescopico, onde d’urto, gocce, acido in parabola, colpi ondulanti, raffiche e schegge. I colpi a distanza mirano alla posizione avvistata, hanno durata limitata e un massimo complessivo di 64 proiettili per stanza (il Teschioragno conserva la soglia di 24). La linea tratteggiata indica la direzione di mira, non l’intera traiettoria dei colpi ad arco o a ventaglio. Il torso è la zona di contatto; appendici decorative e aloni possono sporgere.
 
 Le immagini dei nuovi nemici vengono precaricate per round; il bestiario carica la collezione quando lo apri. Non occorrono librerie di animazione o video. `bestiary.test.mjs` verifica copertura dei 16 tipi, stati, preavvisi, attacchi, esclusione degli spettatori, scadenza e gravità dei proiettili.
+
+## Spinta fra avversari
+
+- Premi **F** oppure **SPINGI** su touch. Le due mani allungabili a tre dita riprendono `IMG_2717.jpg` e usano esattamente il colore del runner. Animazione Canvas con preparazione, estensione e rientro (0,42 secondi totali). Nessun asset raster aggiuntivo.
+- Cooldown **7 secondi**, mostrato accanto allo scatto. Anche un colpo a vuoto consuma il cooldown; tenere premuto non ripete la spinta. Morire non azzera la ricarica; un nuovo round sì.
+- Colpisce un solo avversario: il più vicino davanti, alla stessa altezza, entro 76 unità oltre il corpo. Impatto al termine dell’estensione, dopo 0,21 secondi. Direzione bloccata all’avvio.
+- Rinculo orizzontale con breve sollevamento; controllo limitato per 0,18 secondi e recupero graduale. Può far cadere nelle trappole. Protezione dalle altre spinte di 0,9 secondi dopo l’impatto e 1,2 secondi al respawn. Non rende immuni alle trappole.
+- Bot e umani seguono le stesse regole; i bot scelgono occasioni brevi in base alla difficoltà. Spettatori, eliminati e qualificati sono esclusi. Il server sceglie bersaglio e forza; il browser predice soltanto il proprio gesto.
+- Test aggiunti su raggio, direzione, cooldown, pressione mantenuta, respawn, colpi simultanei, esclusioni, bot e riconciliazione. L’integrazione WebSocket verifica una spinta reale tra due client e rifiuta valori di forza/cooldown inviati dal client.

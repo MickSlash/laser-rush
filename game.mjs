@@ -1,3 +1,4 @@
+import { tickShove, resolveShoves, botShove } from './shove.mjs';
 import { CREATURES, ROUND_CREATURES, isCreature, tickCreature, creatureHitbox, projectileLife, projectilePose } from './bestiary.mjs';
 export const ROUND_SECONDS = 180;
 export const DT = 1 / 60;
@@ -46,7 +47,8 @@ export function player(id, name, index) {
   const p = { id, name, color: COLORS[index % 8], w: 24, h: 34, deaths: 0, deathType: '', eliminated: false, score: 0, bot: false, spectator: false, ready: false, ack: 0 };
   reset(p); return p;
 }
-export function reset(p) {
+export function reset(p, freshRound = false) {
+  Object.assign(p,{shoveCooldown:freshRound?0:(p.shoveCooldown||0),shoveTime:0,shoveHeld:false,shoveResolved:true,shoveFacing:1,knockX:0,knockLock:0,pushShield:1.2,hitFlash:0});
   Object.assign(p, { x: 70, y: 390, vx: 0, vy: 0, ground: false, coyote: 0, jumpBuffer: 0, jumpHeld: false, dashHeld: false, dashTime: 0, dashCooldown: 0, facing: 1, dead: 0, finish: null, input: {} });
 }
 export function active(h, t, round) {
@@ -142,6 +144,7 @@ export function updateEnemies(level, players, dt, time) {
 }
 export function step(p, level, dt, time) {
   if (p.eliminated || p.spectator || p.finish !== null) return;
+  tickShove(p,dt);
   if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) reset(p); return; }
   p.coyote = p.ground ? .1 : Math.max(0, p.coyote - dt);
   p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
@@ -149,11 +152,11 @@ export function step(p, level, dt, time) {
   if (jump && !p.jumpHeld) p.jumpBuffer = .12;
   if (p.jumpBuffer > 0 && p.coyote > 0) { p.vy = -590; p.coyote = 0; p.ground = false; p.jumpBuffer = 0; }
   p.jumpHeld = jump;
-  const direction = (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
+  const direction = p.knockLock>0 ? 0 : (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
   if (direction) p.facing = direction;
   p.dashCooldown = Math.max(0, p.dashCooldown - dt); p.dashTime = Math.max(0, p.dashTime - dt);
-  if (dash && !p.dashHeld && p.dashCooldown <= 0) { p.dashTime = .16; p.dashCooldown = 2.2; }
-  p.dashHeld = dash; p.vx = p.dashTime > 0 ? p.facing * 530 : direction * 290;
+  if (dash && !p.dashHeld && p.dashCooldown <= 0 && p.knockLock<=0) { p.dashTime = .16; p.dashCooldown = 2.2; }
+  p.dashHeld = dash; p.vx = (p.dashTime > 0 ? p.facing * 530 : direction * 290) + p.knockX;
   const oldBottom = p.y + p.h; p.x = Math.max(0, p.x + p.vx * dt);
   p.vy = Math.min(850, p.vy + 1550 * dt); p.y += p.vy * dt; p.ground = false;
   for (const b of level.platforms) {
@@ -228,9 +231,10 @@ export function advance(room, now) {
   if (elapsed < ROUND_SECONDS) updateEnemies(room.level, room.players, DT, elapsed);
   // Check the deadline before movement: arriving on the next tick is too late.
   if (elapsed < ROUND_SECONDS) for (const p of room.players) {
-    if (p.bot) p.input = botInput(p, room.level, elapsed);
+    if (p.bot) p.input = {...botInput(p, room.level, elapsed),shove:botShove(p,room.players,elapsed)};
     step(p, room.level, DT, elapsed);
   }
+  if(elapsed<ROUND_SECONDS)resolveShoves(room.players);
   const racers = room.players.filter(p => !p.eliminated && !p.spectator);
   if ((room.round === 5 && racers.some(p => p.finish !== null)) || elapsed >= ROUND_SECONDS || racers.every(p => p.finish !== null)) {
     const finishers = racers.filter(p => p.finish !== null).sort((a, b) => a.finish - b.finish);

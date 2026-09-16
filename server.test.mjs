@@ -55,7 +55,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const running = await ca.wait(m => m.state?.phase === 'race');
     assert.ok(running.state.actors.some(a => a.type === 'beast'));
     assert.ok(running.state.actors.some(a=>isCreature(a.type)));
-    for(const module of ['bestiary','creature-art','bestiary-ui']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
+    for(const module of ['bestiary','creature-art','bestiary-ui','shove','shove-art']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
     assert.ok(running.state.actors.some(a => a.type === 'skull'));
     assert.ok(Array.isArray(running.state.fireballs));
     assert.ok(!Object.hasOwn(running.state, 'level'), 'i nemici mobili viaggiano senza reinviare il percorso');
@@ -66,6 +66,13 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     cs.ws.send(JSON.stringify({ type: 'input', seq: 1, right: true }));
     const botMoved = await ca.wait(m => m.state?.players.some(p => p.bot && p.x > 160));
     const spec = botMoved.state.players.find(p => p.id === s.id); assert.equal(spec.x, 70); assert.equal(spec.ack, 0);
+    await ca.wait(m=>m.state?.phase==='race'&&m.state.players.find(p=>p.id===a.id)?.pushShield===0);
+    ca.ws.send(JSON.stringify({type:'input',seq:2,left:true}));
+    ca.ws.send(JSON.stringify({type:'input',seq:3,shove:true,knockX:99999,shoveCooldown:0,target:b.id}));
+    const shoved=await cb.wait(m=>m.state?.players.some(p=>p.id===b.id&&p.shoveHits===1));
+    const attacker=shoved.state.players.find(p=>p.id===a.id),victim=shoved.state.players.find(p=>p.id===b.id);
+    assert.ok(attacker.shoveCooldown>6 && attacker.shoveCooldown<=7);assert.ok(victim.knockX<0&&victim.knockX>=-620);
+    assert.equal(victim.shovedBy,a.id);
     assert.equal((await request('join', { code: a.room.code })).status, 409);
     assert.equal((await request('join', { code: a.room.code, spectator: true })).status, 200);
     const disconnected = new Promise(r => ca.ws.once('close', r)); ca.ws.close(); await disconnected;

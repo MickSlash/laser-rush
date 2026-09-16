@@ -1,3 +1,4 @@
+import { drawShove, drawShoveImpact } from './shove-art.mjs';
 import { preloadCreatures } from './creature-art.mjs';
 import { CREATURES } from './bestiary.mjs';
 import { drawMovingHazard, drawFireballs } from './enemies.mjs';
@@ -10,8 +11,8 @@ let local = null, pending = [], seq = 0, accumulator = 0, visualOffset = { x: 0,
 let reconnectTimer, reconnectAttempts = 0, intentionallyLeft = false, lastHud = 0, hudSignature = '';
 const preview = generate(7521, 1), particles = [], pressed = {};
 preloadCreatures(preview.hazards.map(h=>h.type));
-const input = { left: false, right: false, jump: false, dash: false }, held = new Set(), touch = new Map();
-const keyMap = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash' };
+const input = { left: false, right: false, jump: false, dash: false, shove: false }, held = new Set(), touch = new Map();
+const keyMap = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash', KeyF:'shove' };
 const STORE = 'laser-rush-v2-session';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const me = () => room?.players.find(p => p.id === id);
@@ -108,11 +109,11 @@ function show() {
     $('#create').onclick = () => join(); $('#join').onclick = () => join($('#code').value.trim()); return;
   }
   if (phase === 'lobby') {
-    panel.innerHTML = `<span class="badge">STANZA ${room.code} · ${room.players.length}/8</span><h2>Raduna i runner.</h2><p>${p?.spectator ? 'Sei in modalità spettatore.' : 'Aggiungi bot oppure invita i tuoi amici.'}<br>Premi Shift o X per uno scatto extra.</p>${botControls()}<button class="secondary" id="copy">Copia invito ↗</button>${room.host === id ? '<button class="primary" id="start">Avvia la gara →</button>' : p?.spectator ? '<p>In attesa del creatore…</p>' : `<button class="primary" id="ready">${p.ready ? 'Pronto ✓ — annulla' : 'Sono pronto ✓'}</button>`}`;
+    panel.innerHTML = `<span class="badge">STANZA ${room.code} · ${room.players.length}/8</span><h2>Raduna i runner.</h2><p>${p?.spectator ? 'Sei in modalità spettatore.' : 'Aggiungi bot oppure invita i tuoi amici.'}<br>Shift / X: scatto · F: spingi gli avversari.</p>${botControls()}<button class="secondary" id="copy">Copia invito ↗</button>${room.host === id ? '<button class="primary" id="start">Avvia la gara →</button>' : p?.spectator ? '<p>In attesa del creatore…</p>' : `<button class="primary" id="ready">${p.ready ? 'Pronto ✓ — annulla' : 'Sono pronto ✓'}</button>`}`;
     $('#copy').onclick = invite;
     if ($('#ready')) $('#ready').onclick = () => api('ready', { ready: !p.ready }).catch(e => toast(e.message));
   }
-  if (phase === 'countdown') panel.innerHTML = `<span class="badge">ROUND ${room.round} · ${THEMES[room.round - 1].tag}</span><h2 id="countdown">3</h2><p>A/D o frecce: muoviti · Spazio: salta<br>Shift / X: scatto · Si riparte sempre dall’inizio.</p>`;
+  if (phase === 'countdown') panel.innerHTML = `<span class="badge">ROUND ${room.round} · ${THEMES[room.round - 1].tag}</span><h2 id="countdown">3</h2><p>A/D o frecce: muoviti · Spazio: salta<br>Shift / X: scatto · F: spinta (7s di ricarica).</p>`;
   if (phase === 'results' || phase === 'over') {
     const winner = room.players.find(p => p.id === room.winner), finished = room.players.filter(p => p.finish !== null).sort((a, b) => a.finish - b.finish);
     panel.innerHTML = `<span class="badge">${phase === 'over' ? 'FINE GARA' : 'ROUND ' + room.round + ' COMPLETATO'}</span><h2>${winner ? esc(winner.name) + ' vince!' : phase === 'over' ? 'Nessun superstite.' : p?.eliminated ? 'Sei eliminato.' : 'Round superato!'}</h2><p>${phase === 'over' ? 'Una nuova gara, un nuovo percorso.' : p?.eliminated || p?.spectator ? 'Scegli chi seguire nel prossimo round.' : 'La difficoltà sale. Pronto a ripartire?'}</p><div class="podium">${finished.map((p, i) => `<div><b>${['🥇', '🥈', '🥉'][i] || i + 1}</b><span>${esc(p.name)}${p.bot ? ' · BOT' : ''}</span><strong>${p.finish.toFixed(2)} s</strong></div>`).join('')}</div>${phase === 'results' ? '<p id="nextRound">Prossimo round tra 9 secondi…</p>' : botControls()}${room.host === id ? `<button class="primary" id="start">${phase === 'over' ? 'Gioca ancora ↗' : 'Prossimo round subito →'}</button>` : ''}`;
@@ -182,8 +183,8 @@ function simulate(dt) {
   if (!room?.level || room.phase !== 'race' || !local || watching() || socket?.readyState !== WebSocket.OPEN) { accumulator = 0; return; }
   accumulator += dt;
   while (accumulator >= DT) {
-    accumulator -= DT; const command = { ...input, jump: input.jump || !!pressed.jump, dash: input.dash || !!pressed.dash };
-    pressed.jump = false; pressed.dash = false;
+    accumulator -= DT; const command = { ...input, jump: input.jump || !!pressed.jump, dash: input.dash || !!pressed.dash, shove:input.shove||!!pressed.shove };
+    pressed.jump = false; pressed.dash = false; pressed.shove=false;
     const packet = { seq: ++seq, input: command }; pending.push(packet);
     if (pending.length > 120) { socket.close(); return; }
     socket.send(JSON.stringify({ type: 'input', seq, ...command }));
@@ -250,10 +251,13 @@ let last=performance.now();function draw(now){const dt=Math.min(.1,(now-last)/10
  const f=level.platforms.at(-1);rect(level.finish,f.y-115,5,115,'#d4e2b8');for(let a=0;a<5;a++)for(let b=0;b<3;b++)rect(level.finish+5+a*10,f.y-115+b*10,10,10,(a+b)%2?'#233421':'#d9f4a4');ctx.font='10px sans-serif';ctx.fillStyle='#c3da9a';ctx.textAlign='left';ctx.fillText('TRAGUARDO',level.finish-25,f.y-130);
  rect(50,410,6,30,'#97b264');ctx.font='10px sans-serif';ctx.fillStyle='#c3da9a';ctx.fillText('PARTENZA →',50,485);
  for(const p of ps)if(!p.eliminated)runner(p,t);
+ for(const p of ps)if(!p.eliminated&&!p.spectator){drawShove(ctx,p);drawShoveImpact(ctx,p);}
  for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;if(p.life<=0){particles.splice(i,1);continue;}p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;ctx.globalAlpha=Math.min(1,p.life*2);rect(p.x,p.y,4,4,p.color,1);}ctx.globalAlpha=1;
  ctx.restore();if(room){let remaining=Math.max(0,180-(room.ended??t));if(['lobby','countdown'].includes(room.phase))remaining=180;$('#timer').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(Math.floor(remaining%60)).padStart(2,'0');$('.timer').classList.toggle('urgent',remaining<30);if(room.phase==='countdown'&&$('#countdown'))$('#countdown').textContent=Math.max(1,Math.ceil((room.started-Date.now()-clockOffset)/1000));}
  if($('#nextRound')&&room?.nextAt)$('#nextRound').textContent='Prossimo round tra '+Math.max(0,Math.ceil((room.nextAt-Date.now()-clockOffset)/1000))+' secondi…';
  const cooldown=local?.dashCooldown||0;$('#dashStatus').textContent=watching()?'Q / E · cambia runner':cooldown>.05?'SCATTO '+cooldown.toFixed(1)+'s':'SCATTO PRONTO · SHIFT / X';
- $('#dashStatus').classList.toggle('ready',cooldown<=.05);requestAnimationFrame(draw);
+ $('#dashStatus').classList.toggle('ready',cooldown<=.05);
+ const shoveCooldown=local?.shoveCooldown||0;$('#shoveStatus').hidden=watching();$('#shoveStatus').textContent=shoveCooldown>.05?'SPINTA '+shoveCooldown.toFixed(1)+'s':'SPINTA PRONTA · F';$('#shoveStatus').classList.toggle('ready',shoveCooldown<=.05);
+ $('#shoveTouch').textContent=shoveCooldown>.05?Math.ceil(shoveCooldown)+'s':'SPINGI';requestAnimationFrame(draw);
 }restore();requestAnimationFrame(draw);
 

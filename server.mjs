@@ -35,7 +35,7 @@ async function body(req) {
 function startRound(r, now = Date.now()) {
   if (r.phase === 'results') r.round++;
   else { r.round = 1; r.seed = randomBytes(4).readUInt32BE(); r.players.forEach(p => { p.eliminated = false; p.score = 0; p.deaths = 0; }); }
-  r.players.forEach(reset);
+  r.players.forEach(p=>reset(p,true));
   for (const s of sessions.values()) if (s.room === r) s.queue = [];
   r.level = generate(r.seed, r.round); r.levelId = uid(); r.phase = 'countdown';
   r.started = now + 3000; r.simTime = 0; r.ended = null; r.nextAt = null; r.winner = null;
@@ -117,7 +117,7 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
+    const files = { '/shove.mjs':'shove.mjs', '/shove-art.mjs':'shove-art.mjs', ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));
@@ -154,7 +154,7 @@ wss.on('connection', ws => {
       s.seq = b.seq; s.lastInput = now;
       // Inputs contain one fixed simulation tick each. A bounded queue prevents speed hacks.
       if (s.queue.length >= 18) s.queue.shift();
-      s.queue.push({ seq: b.seq, input: { left: !!b.left, right: !!b.right, jump: !!b.jump, dash: !!b.dash } });
+      s.queue.push({ seq: b.seq, input: { left: !!b.left, right: !!b.right, jump: !!b.jump, dash: !!b.dash, shove: !!b.shove } });
     } catch { ws.close(4002, 'Messaggio non valido'); }
   });
   ws.on('close', () => { clearTimeout(deadline); if (s?.ws === ws) { s.ws = null; s.last = Date.now(); s.player.input = {}; s.queue = []; } });
