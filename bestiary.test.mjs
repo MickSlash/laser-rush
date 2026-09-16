@@ -48,3 +48,11 @@ test('raffiche future, gravità, collisioni e scadenza dei nuovi proiettili',()=
   p.y=400;step(p,world,DT,1.5);assert.equal(p.deathType,'shell');
   updateEnemies(l,[],DT,10);assert.equal(l.fireballs.length,0);
 });
+test('tiro accelerato: sfere del fantasma a 144 unità/s e almeno cinque colpi in dieci secondi',()=>{
+  const l=arena('ghost'),p=player('p','P',0),seen=new Set();p.x=330;p.y=406;
+  for(let i=0;i<600;i++){
+    updateEnemies(l,[p],DT,i*DT);
+    for(const shot of l.fireballs){seen.add(shot.id);assert.ok(Math.abs(Math.hypot(shot.vx,shot.vy)-144)<1e-8);}
+  }
+  assert.ok(seen.size>=5);
+});

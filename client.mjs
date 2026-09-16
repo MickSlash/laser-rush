@@ -1,3 +1,4 @@
+import { createChat } from './chat-ui.mjs';
 import { drawShove, drawShoveImpact } from './shove-art.mjs';
 import { preloadCreatures } from './creature-art.mjs';
 import { CREATURES } from './bestiary.mjs';
@@ -12,7 +13,8 @@ let reconnectTimer, reconnectAttempts = 0, intentionallyLeft = false, lastHud = 
 const preview = generate(7521, 1), particles = [], pressed = {};
 preloadCreatures(preview.hazards.map(h=>h.type));
 const input = { left: false, right: false, jump: false, dash: false, shove: false }, held = new Set(), touch = new Map();
-const keyMap = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash', KeyF:'shove' };
+const keyMap = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash' };
+const chat=createChat({send:packet=>{if(socket?.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify(packet));return true;},getPlayerId:()=>id,clearInput});
 const STORE = 'laser-rush-v2-session';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const me = () => room?.players.find(p => p.id === id);
@@ -36,7 +38,7 @@ function receive(state) {
   state.level ??= changed ? null : room?.level;
   if (state.level) { state.level = { ...state.level, actors: state.actors || [], fireballs: state.fireballs || [], actorTime: state.actorTime || 0 }; }
   if(changed && state.level)preloadCreatures(state.level.hazards.map(h=>h.type));
-  const old = me(); room = state;
+  const old = me(); room = state;chat.setRoom(room.code,socket?.readyState===WebSocket.OPEN);
   if (!history.length) clockOffset = room.now - Date.now();
   if (changed) { local = null; pending = []; history = []; accumulator = 0; visualOffset = { x: 0, y: 0 }; lastFinish = null; lastDeath = me()?.deaths || 0; particles.length = 0; cam = 0; }
   const p = me();
@@ -60,13 +62,13 @@ function connect() {
   ws.onopen = () => { if (socket !== ws) return; pending = []; seq = 0; ws.send(JSON.stringify({ type: 'auth', token })); };
   ws.onmessage = e => {
     if (socket !== ws) return;
-    const b = JSON.parse(e.data);
+    const b = JSON.parse(e.data);chat.receive(b);
     if (b.type === 'state') { reconnectAttempts = 0; receive(b.state); }
     if (b.type === 'pong') { ping = Math.max(0, Date.now() - b.sent); const offset = b.now - (Date.now() + b.sent) / 2; clockOffset += (offset - clockOffset) * .5; }
   };
   ws.onclose = e => {
     if (socket !== ws || intentionallyLeft) return;
-    clearInput(); pending = []; local = null; $('#connection').textContent = 'RICONNESSIONE…';
+    clearInput();chat.setRoom(room?.code,false); pending = []; local = null; $('#connection').textContent = 'RICONNESSIONE…';
     if (e.code === 4001 || e.code === 4000) { save(null); token = null; room = null; id = null; lastPanel = ''; show(); toast(e.code === 4000 ? 'Sessione aperta in un’altra pagina.' : 'Sessione scaduta. Crea o raggiungi una stanza.'); return; }
     reconnectTimer = setTimeout(connect, Math.min(5000, 600 * 2 ** Math.min(3, reconnectAttempts++)));
   };
@@ -109,11 +111,11 @@ function show() {
     $('#create').onclick = () => join(); $('#join').onclick = () => join($('#code').value.trim()); return;
   }
   if (phase === 'lobby') {
-    panel.innerHTML = `<span class="badge">STANZA ${room.code} · ${room.players.length}/8</span><h2>Raduna i runner.</h2><p>${p?.spectator ? 'Sei in modalità spettatore.' : 'Aggiungi bot oppure invita i tuoi amici.'}<br>Shift / X: scatto · F: spingi gli avversari.</p>${botControls()}<button class="secondary" id="copy">Copia invito ↗</button>${room.host === id ? '<button class="primary" id="start">Avvia la gara →</button>' : p?.spectator ? '<p>In attesa del creatore…</p>' : `<button class="primary" id="ready">${p.ready ? 'Pronto ✓ — annulla' : 'Sono pronto ✓'}</button>`}`;
+    panel.innerHTML = `<span class="badge">STANZA ${room.code} · ${room.players.length}/8</span><h2>Raduna i runner.</h2><p>${p?.spectator ? 'Sei in modalità spettatore.' : 'Aggiungi bot oppure invita i tuoi amici.'}<br>Shift / X: scatto · Clic sinistro: spingi · Invio: chat.</p>${botControls()}<button class="secondary" id="copy">Copia invito ↗</button>${room.host === id ? '<button class="primary" id="start">Avvia la gara →</button>' : p?.spectator ? '<p>In attesa del creatore…</p>' : `<button class="primary" id="ready">${p.ready ? 'Pronto ✓ — annulla' : 'Sono pronto ✓'}</button>`}`;
     $('#copy').onclick = invite;
     if ($('#ready')) $('#ready').onclick = () => api('ready', { ready: !p.ready }).catch(e => toast(e.message));
   }
-  if (phase === 'countdown') panel.innerHTML = `<span class="badge">ROUND ${room.round} · ${THEMES[room.round - 1].tag}</span><h2 id="countdown">3</h2><p>A/D o frecce: muoviti · Spazio: salta<br>Shift / X: scatto · F: spinta (7s di ricarica).</p>`;
+  if (phase === 'countdown') panel.innerHTML = `<span class="badge">ROUND ${room.round} · ${THEMES[room.round - 1].tag}</span><h2 id="countdown">3</h2><p>A/D o frecce: muoviti · Spazio: salta<br>Shift / X: scatto · Clic sinistro: spinta · Invio: chat.</p>`;
   if (phase === 'results' || phase === 'over') {
     const winner = room.players.find(p => p.id === room.winner), finished = room.players.filter(p => p.finish !== null).sort((a, b) => a.finish - b.finish);
     panel.innerHTML = `<span class="badge">${phase === 'over' ? 'FINE GARA' : 'ROUND ' + room.round + ' COMPLETATO'}</span><h2>${winner ? esc(winner.name) + ' vince!' : phase === 'over' ? 'Nessun superstite.' : p?.eliminated ? 'Sei eliminato.' : 'Round superato!'}</h2><p>${phase === 'over' ? 'Una nuova gara, un nuovo percorso.' : p?.eliminated || p?.spectator ? 'Scegli chi seguire nel prossimo round.' : 'La difficoltà sale. Pronto a ripartire?'}</p><div class="podium">${finished.map((p, i) => `<div><b>${['🥇', '🥈', '🥉'][i] || i + 1}</b><span>${esc(p.name)}${p.bot ? ' · BOT' : ''}</span><strong>${p.finish.toFixed(2)} s</strong></div>`).join('')}</div>${phase === 'results' ? '<p id="nextRound">Prossimo round tra 9 secondi…</p>' : botControls()}${room.host === id ? `<button class="primary" id="start">${phase === 'over' ? 'Gioca ancora ↗' : 'Prossimo round subito →'}</button>` : ''}`;
@@ -136,7 +138,7 @@ function cycleFollow(direction) {
   $('#follow').value = followId; cam = Math.max(0, (room.players.find(p => p.id === followId)?.x || 0) - 250);
 }
 function updateHud() {
-  $('#leave').hidden = !room;
+  $('#leave').hidden = !room;chat.setRoom(room?.code,socket?.readyState===WebSocket.OPEN);
   if (!room) {
     $('#players').innerHTML = '<div class="empty">Crea una stanza e aggiungi bot o amici.</div>';
     $('#playerCount').textContent = '0 / 8 RUNNER'; $('#spectator').hidden = true; $('#connection').textContent = 'PRONTO A PARTIRE';
@@ -163,10 +165,16 @@ function syncKeys() {
 function clearInput() { held.clear(); touch.clear(); for (const k of Object.keys(input)) { input[k] = false; pressed[k] = false; } }
 addEventListener('keydown', e => {
   if(document.querySelector('#bestiary').open)return;
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)||e.target.isContentEditable) return;
+  if(e.code==='Enter'&&room){e.preventDefault();chat.focus();return;}
   if (watching() && ['KeyQ', 'KeyE'].includes(e.code)) { cycleFollow(e.code === 'KeyQ' ? -1 : 1); return; }
   if (keyMap[e.code]) { e.preventDefault(); if (!e.repeat) pressed[keyMap[e.code]] = true; held.add(e.code); syncKeys(); }
 });
+canvas.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||room?.phase!=='race'||watching()||$('#bestiary').open)return;
+  e.preventDefault();document.activeElement?.blur();pressed.shove=true;
+});
+document.addEventListener('focusin',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||e.target.isContentEditable)clearInput();});
 addEventListener('keyup', e => { held.delete(e.code); syncKeys(); });
 addEventListener('blur', clearInput); document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
 document.querySelectorAll('[data-key]').forEach(b => {
@@ -257,7 +265,7 @@ let last=performance.now();function draw(now){const dt=Math.min(.1,(now-last)/10
  if($('#nextRound')&&room?.nextAt)$('#nextRound').textContent='Prossimo round tra '+Math.max(0,Math.ceil((room.nextAt-Date.now()-clockOffset)/1000))+' secondi…';
  const cooldown=local?.dashCooldown||0;$('#dashStatus').textContent=watching()?'Q / E · cambia runner':cooldown>.05?'SCATTO '+cooldown.toFixed(1)+'s':'SCATTO PRONTO · SHIFT / X';
  $('#dashStatus').classList.toggle('ready',cooldown<=.05);
- const shoveCooldown=local?.shoveCooldown||0;$('#shoveStatus').hidden=watching();$('#shoveStatus').textContent=shoveCooldown>.05?'SPINTA '+shoveCooldown.toFixed(1)+'s':'SPINTA PRONTA · F';$('#shoveStatus').classList.toggle('ready',shoveCooldown<=.05);
+ const shoveCooldown=local?.shoveCooldown||0;$('#shoveStatus').hidden=watching();$('#shoveStatus').textContent=shoveCooldown>.05?'SPINTA '+shoveCooldown.toFixed(1)+'s':'SPINTA PRONTA · CLIC SINISTRO';$('#shoveStatus').classList.toggle('ready',shoveCooldown<=.05);
  $('#shoveTouch').textContent=shoveCooldown>.05?Math.ceil(shoveCooldown)+'s':'SPINGI';requestAnimationFrame(draw);
 }restore();requestAnimationFrame(draw);
 

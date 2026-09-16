@@ -33,7 +33,8 @@ function shoot(level,a,h,d,time) {
   const x=a.x+h.w/2,y=a.y+h.h*.45, angle=Math.atan2(a.aimY-y,a.aimX-x);
   const add=(offset=0,speed=150,extra={})=>{
     if(level.fireballs.length>=64)return;
-    level.fireballs.push({id:`${a.id}:${time.toFixed(3)}:${level.fireballs.length}`,x,y,vx:Math.cos(angle+offset)*speed,vy:Math.sin(angle+offset)*speed,born:time,radius:7,ttl:2.3,kind:d.attack,color:d.color,...extra});
+    const shot={id:`${a.id}:${time.toFixed(3)}:${level.fireballs.length}`,x,y,vx:Math.cos(angle+offset)*speed,vy:Math.sin(angle+offset)*speed,born:time,radius:7,ttl:2.3,kind:d.attack,color:d.color,...extra};
+    shot.vx*=1.2;shot.vy*=1.2;level.fireballs.push(shot);
   };
   switch(d.attack) {
     case 'wisp': add(0,120); break;
@@ -41,7 +42,7 @@ function shoot(level,a,h,d,time) {
     case 'pulse': for(let i=0;i<4;i++)add(i*Math.PI/2,115); break;
     case 'shell': add(0,135,{vy:-140,gravity:330,radius:10}); break;
     case 'fan': for(const i of [-.3,0,.3])add(i,130); break;
-    case 'burst': for(let i=0;i<3;i++)add(0,180,{born:time+i*.18,ttl:1.8}); break;
+    case 'burst': for(let i=0;i<3;i++)add(0,180,{born:time+i*.12,ttl:1.8}); break;
     case 'acid': add(0,140,{vy:-90,gravity:240}); break;
     case 'slam': for(const dir of [-1,1])add(0,0,{y:h.y+h.h-7,vx:dir*160,vy:0,ttl:1.1,radius:7}); break;
     case 'beam': add(0,270,{radius:6,ttl:1.2}); break;
@@ -52,7 +53,7 @@ export function tickCreature(level,a,h,target,dt,time) {
   const d=CREATURES[a.type], phase=time*(d.speed>80?7:3)+(h.phase||0);
   a.vx=0;
   if(a.mode==='windup' && time>=a.until){a.mode='attack';a.attackAt=time;a.until=time+(d.duration||.28);shoot(level,a,h,d,time);}
-  if(a.mode==='attack' && time>=a.until){a.mode='recover';a.until=time+.65;a.cooldown=time+1.5;}
+  if(a.mode==='attack' && time>=a.until){a.mode='recover';a.until=time+.65;a.cooldown=time+(d.reach?1.5:.85);}
   if(a.mode==='recover' && time>=a.until)a.mode='patrol';
   if(!['windup','attack','recover'].includes(a.mode)) {
     if(target){

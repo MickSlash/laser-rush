@@ -45,6 +45,17 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const s = (await request('join', { name: 'Osservatore', code: a.room.code, spectator: true })).body;
     const ca = connect(a.token), cb = connect(b.token), cs = connect(s.token);
     await ca.wait(m => m.type === 'state'); await cb.wait(m => m.type === 'state'); await cs.wait(m => m.type === 'state');
+    const outsider=(await request('join',{name:'Altra stanza'})).body,co=connect(outsider.token);
+    await co.wait(m=>m.type==='chat-history');
+    ca.ws.send(JSON.stringify({type:'chat',text:'<img src=x onerror=alert(1)> ciao',name:'Falso',playerId:b.id}));
+    const message=(await cb.wait(m=>m.type==='chat')).message;
+    assert.equal(message.name,'Host');assert.equal(message.playerId,a.id);assert.equal(message.text,'<img src=x onerror=alert(1)> ciao');
+    await cs.wait(m=>m.type==='chat'&&m.message.id===message.id);
+    for(let i=0;i<4;i++)ca.ws.send(JSON.stringify({type:'chat',text:'test '+i}));
+    await ca.wait(m=>m.type==='chat-error');
+    co.ws.send(JSON.stringify({type:'ping',sent:123}));await co.wait(m=>m.type==='pong'&&m.sent===123);
+    assert.equal(co.messages.filter(m=>m.type==='chat').length,0);
+    await request('leave',{},outsider.token);
     assert.equal((await request('start', {}, b.token)).status, 403);
     assert.equal((await request('start', {}, a.token)).status, 200);
     const first = await ca.wait(m => m.state?.phase === 'countdown');
@@ -55,7 +66,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const running = await ca.wait(m => m.state?.phase === 'race');
     assert.ok(running.state.actors.some(a => a.type === 'beast'));
     assert.ok(running.state.actors.some(a=>isCreature(a.type)));
-    for(const module of ['bestiary','creature-art','bestiary-ui','shove','shove-art']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
+    for(const module of ['bestiary','creature-art','bestiary-ui','shove','shove-art','chat-ui']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
     assert.ok(running.state.actors.some(a => a.type === 'skull'));
     assert.ok(Array.isArray(running.state.fireballs));
     assert.ok(!Object.hasOwn(running.state, 'level'), 'i nemici mobili viaggiano senza reinviare il percorso');
@@ -78,6 +89,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const disconnected = new Promise(r => ca.ws.once('close', r)); ca.ws.close(); await disconnected;
     const restored = (await request('session', undefined, a.token)).body; assert.equal(restored.id, a.id); assert.equal(restored.room.code, a.room.code);
     const replacement = connect(a.token); assert.equal((await replacement.wait(m => m.type === 'state')).state.phase, 'race');
+    const saved=await replacement.wait(m=>m.type==='chat-history');assert.ok(saved.messages.some(m=>m.text.includes('onerror')));
     assert.equal((await request('leave', {}, a.token)).status, 200);
     assert.equal((await request('session', undefined, a.token)).status, 401);
     const hostTransfer = await cb.wait(m => m.state?.host === b.id); assert.equal(hostTransfer.state.host, b.id);

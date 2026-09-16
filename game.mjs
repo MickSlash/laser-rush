@@ -119,9 +119,9 @@ export function updateEnemies(level, players, dt, time) {
     if (a.mode === 'windup' && time >= a.until) {
       if (a.type === 'beast') { a.mode = 'attack'; a.until = time + .24; }
       else {
-        const dx = a.aimX - (a.x + h.w / 2), dy = a.aimY - (a.y + 27), length = Math.hypot(dx, dy) || 1, speed = 145 + level.round * 12;
+        const dx = a.aimX - (a.x + h.w / 2), dy = a.aimY - (a.y + 27), length = Math.hypot(dx, dy) || 1, speed = (145 + level.round * 12) * 1.2;
         if (level.fireballs.length < 24) level.fireballs.push({ id: a.id + ':' + time.toFixed(3), x: a.x + h.w / 2, y: a.y + 27, vx: dx / length * speed, vy: dy / length * speed, born: time, radius: 9 });
-        a.mode = 'recover'; a.until = time + .6; a.cooldown = time + 2.3 - level.round * .12;
+        a.mode = 'recover'; a.until = time + .6; a.cooldown = time + 1.55 - level.round * .12;
       }
     }
     if (a.mode === 'attack' && time >= a.until) { a.mode = 'recover'; a.until = time + .65; a.cooldown = time + 1.1; }
