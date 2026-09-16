@@ -1,3 +1,5 @@
+import { isCreature, projectileLife } from './bestiary.mjs';
+import { drawCreature } from './creature-art.mjs';
 import { hazardPose, fireballPose } from './game.mjs';
 
 const sprites = Object.fromEntries(['skull', 'beast'].map(type => {
@@ -8,10 +10,19 @@ const beastActions = new Image(); beastActions.src = '/assets/beast-actions.png'
 const frames = [[0,0,512,512,330,490],[512,0,512,512,315,490],[1024,0,512,512,320,490],[0,512,512,512,290,450],[512,512,600,512,320,450],[1112,512,424,512,253,450]];
 export function drawFireballs(ctx, level, time) {
   for (const b of level.fireballs || []) {
-    if (time < b.born || time - b.born >= 2.5) continue;
+    if (time < b.born || time - b.born >= projectileLife(b)) continue;
     const q = fireballPose(b, time);
     ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.atan2(b.vy, b.vx));
-    for (let i = 3; i >= 0; i--) { ctx.globalAlpha = 1 - i * .22; ctx.fillStyle = i ? '#ff6f29' : '#ffdb69'; ctx.beginPath(); ctx.arc(-i * 6, 0, b.radius - i * 1.5, 0, Math.PI * 2); ctx.fill(); }
+    if (['pulse','shards','beam','slam'].includes(b.kind)) {
+      ctx.fillStyle=b.color;ctx.strokeStyle=b.color;ctx.lineWidth=3;
+      ctx.beginPath();
+      if(b.kind==='beam'){ctx.moveTo(-19,0);ctx.lineTo(9,0);ctx.stroke();}
+      else if(b.kind==='slam'){ctx.arc(0,0,11,Math.PI,Math.PI*2);ctx.stroke();}
+      else if(b.kind==='shards'){ctx.moveTo(11,0);ctx.lineTo(-3,-6);ctx.lineTo(-9,0);ctx.lineTo(-3,6);ctx.closePath();ctx.fill();}
+      else{for(let i=0;i<12;i++){const r=i%2?4:10;ctx.lineTo(Math.cos(i*Math.PI/6)*r,Math.sin(i*Math.PI/6)*r);}ctx.closePath();ctx.fill();}
+      ctx.restore();continue;
+    }
+    for (let i = 3; i >= 0; i--) { ctx.globalAlpha = 1 - i * .22; ctx.fillStyle = b.color || (i ? '#ff6f29' : '#ffdb69'); ctx.beginPath(); ctx.arc(-i * 6, 0, b.radius - i * 1.5, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1; ctx.fillStyle = '#fff3bd'; ctx.beginPath(); ctx.arc(1, -1, b.radius * .42, 0, Math.PI * 2); ctx.fill(); ctx.restore();
   }
 }
@@ -24,6 +35,7 @@ function piece(ctx, img, box, dx = 0, dy = 0, angle = 0, pivot = [.5, .5]) {
 }
 export function drawMovingHazard(ctx, h, time, level) {
   const q = hazardPose(h, time, level);
+  if(isCreature(h.type)){drawCreature(ctx,h,q,time);return;}
   ctx.save();
   if (h.type === 'rotor') {
     // A faint full sweep shows the danger envelope even when the beam is vertical.

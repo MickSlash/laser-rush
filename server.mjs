@@ -1,3 +1,4 @@
+import { CREATURE_KEYS } from './bestiary.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
@@ -116,7 +117,7 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
+    const files = { ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));

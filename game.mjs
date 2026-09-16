@@ -1,3 +1,4 @@
+import { CREATURES, ROUND_CREATURES, isCreature, tickCreature, creatureHitbox, projectileLife, projectilePose } from './bestiary.mjs';
 export const ROUND_SECONDS = 180;
 export const DT = 1 / 60;
 export const COLORS = ['#bafa47', '#ad95ff', '#ff966c', '#75d9ff', '#ff80b4', '#ffe076', '#70e0b2', '#e3edff'];
@@ -20,13 +21,15 @@ export function generate(seed, round) {
     y = Math.max(340, Math.min(460, y + (r() - .5) * 75));
     const p = { x: end + gap, y, w }; platforms.push(p);
     hazards.push({ type: (i + round) % 3 === 0 ? 'acid' : 'lava', x: end, y: 530, w: gap, h: 100 });
-    const type = ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][i % 7];
+    const group = ROUND_CREATURES[round-1];
+    const type = i>=7 && i<7+group.length ? group[(i-7+(seed%group.length+group.length)%group.length)%group.length] : ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][(i>=7+group.length?i-group.length:i) % 7];
     const h = { id: i, type, x: p.x + 215, y: y - 33, w: 70, h: 6, phase: r() * 6, minX: p.x + 165, maxX: p.x + w - 80 };
     if (type === 'spikes') Object.assign(h, { y: y - 24, w: 40, h: 24 });
     if (type === 'electric') Object.assign(h, { y: y - 52, w: 28, h: 52 });
     if (type === 'rotor') Object.assign(h, { x: p.x + 255, y: y - 30, w: 0, h: 0, radius: 49 + round * 2, speed: .65 + round * .16, arms: round === 5 ? 2 : 1 });
     if (type === 'saw') Object.assign(h, { x: p.x + 245, y: y - 24, w: 0, h: 0, radius: 24, range: 48, speed: 1.3 + round * .2 });
     if (type === 'skull' || type === 'beast') Object.assign(h, { x: p.x + 215, y: y - 59, w: 43, h: 59, range: 24 + round * 2, speed: .8 + round * .12 });
+    if(isCreature(type)) Object.assign(h,{y:y-46,w:40,h:46,range:0});
     hazards.push(h);
     // Paired beams form one jumpable obstacle, with ample landing space afterwards.
     if (type === 'laser' && round >= 2) hazards.push({ type: 'laser', x: h.x + 40, y: y - 57, w: 64, h: 6, phase: h.phase + .65 });
@@ -93,14 +96,15 @@ export function hitsHazard(p, h, t, round, level) {
     const dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
     return dx * dx + dy * dy < h.radius ** 2;
   }
+  if (isCreature(h.type)) return overlaps(p,creatureHitbox(h,q));
   if (h.type === 'beast' && q.mode === 'attack') return overlaps(p, { x: q.x + (q.facing < 0 ? -27 : 0), y: q.y + 10, w: h.w + 27, h: h.h - 10 });
   return overlaps(p, { ...h, x: q.x, y: q.y });
 }
-export function fireballPose(b, time) { const t = Math.max(0, time - b.born); return { x: b.x + b.vx * t, y: b.y + b.vy * t }; }
+export const fireballPose = projectilePose;
 export function updateEnemies(level, players, dt, time) {
-  level.actors ??= level.hazards.filter(h => h.type === 'beast' || h.type === 'skull').map(h => ({ id: h.id, type: h.type, x: h.x, y: h.y, vx: 0, facing: -1, mode: 'patrol', until: 0, cooldown: 0 }));
+  level.actors ??= level.hazards.filter(h => h.type === 'beast' || h.type === 'skull' || isCreature(h.type)).map(h => ({ id: h.id, type: h.type, x: h.x, y: h.y, vx: 0, facing: -1, mode: 'patrol', until: 0, cooldown: 0 }));
   level.fireballs ??= [];
-  level.fireballs = level.fireballs.filter(b => time - b.born < 2.5);
+  level.fireballs = level.fireballs.filter(b => time - b.born < projectileLife(b));
   level.actorTime = time;
   const alive = players.filter(p => !p.spectator && !p.eliminated && !p.dead && p.finish === null);
   for (const a of level.actors) {
@@ -108,6 +112,7 @@ export function updateEnemies(level, players, dt, time) {
     // Enemies see runners on their platform and ignore spectators, corpses and finishers.
     const targets = alive.filter(p => p.x + p.w > h.minX - 45 && p.x < h.maxX + 45 && Math.abs(p.y + p.h - (h.y + h.h)) < 145);
     const target = targets.sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x))[0];
+    if(isCreature(a.type)){tickCreature(level,a,h,target,dt,time);continue;}
     a.vx = 0;
     if (a.mode === 'windup' && time >= a.until) {
       if (a.type === 'beast') { a.mode = 'attack'; a.until = time + .24; }
@@ -159,7 +164,7 @@ export function step(p, level, dt, time) {
   for (const h of level.hazards) if (hitsHazard(p, h, time, level.round, level)) { death = h.type; break; }
   for (const b of level.fireballs || []) {
     const q = fireballPose(b, time), dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
-    if (time >= b.born && time - b.born < 2.5 && dx * dx + dy * dy < b.radius ** 2) { death = 'fireball'; break; }
+    if (time >= b.born && time - b.born < projectileLife(b) && dx * dx + dy * dy < b.radius ** 2) { death = b.kind || 'fireball'; break; }
   }
   if (p.y > 650) death = 'fall';
   if (death) { p.deaths++; p.dead = .85; p.deathType = death; p.vx = 0; p.dashTime = 0; return; }
@@ -186,7 +191,7 @@ export function botInput(p, level, time) {
   const platform = level.platforms.find(b => p.x + p.w > b.x && p.x < b.x + b.w && Math.abs(p.y + p.h - b.y) < 4);
   const result = { right: true, jump: false };
   if (!p.ground || !platform) return result;
-  const hazard = level.hazards.find(h => { const b = hazardBounds(h, level); return !['lava', 'acid'].includes(h.type) && (level.actors && ['beast', 'skull'].includes(h.type) ? b.x + b.w : h.x + h.w) > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
+  const hazard = level.hazards.find(h => { const b = hazardBounds(h, level); return !['lava', 'acid'].includes(h.type) && (level.actors && (['beast', 'skull'].includes(h.type)||isCreature(h.type)) ? b.x + b.w : h.x + h.w) > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
   const edge = platform.x + platform.w - (p.x + p.w);
   const distance = hazard ? hazardBounds(hazard, level).x - (p.x + p.w) : Infinity;
   let threshold = hazard?.type === 'rotor' ? 43 : 60;
@@ -198,7 +203,7 @@ export function botInput(p, level, time) {
   const errorBudget = p.difficulty === 'easy' ? 3 : p.difficulty === 'hard' ? ((level.seed + (p.botIndex || 0)) % 5 === 0 ? 1 : 0) : 2;
   const mistake = roundDeaths < errorBudget && platformIndex === 1 + ((p.botIndex || 0) + level.seed + roundDeaths) % 3;
   if (mistake) threshold = -25;
-  if (hazard?.type === 'beast' && !mistake) threshold = 95;
+  if ((hazard?.type === 'beast'||isCreature(hazard?.type)) && !mistake) threshold = 95;
   if (hazard?.type === 'vertical') {
     if (distance < 60) { result.right = !active(hazard, time, level.round) && !active(hazard, time + .45, level.round); return result; }
   }

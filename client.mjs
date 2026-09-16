@@ -1,3 +1,5 @@
+import { preloadCreatures } from './creature-art.mjs';
+import { CREATURES } from './bestiary.mjs';
 import { drawMovingHazard, drawFireballs } from './enemies.mjs';
 import { generate, active, warning, hazardBounds, THEMES, DT, step } from './game.mjs';
 import { reconcile, interpolate } from './netcode.mjs';
@@ -7,6 +9,7 @@ let lastPanel = '', cam = 0, muted = false, audioCtx, lastDeath = 0, lastFinish 
 let local = null, pending = [], seq = 0, accumulator = 0, visualOffset = { x: 0, y: 0 }, history = [];
 let reconnectTimer, reconnectAttempts = 0, intentionallyLeft = false, lastHud = 0, hudSignature = '';
 const preview = generate(7521, 1), particles = [], pressed = {};
+preloadCreatures(preview.hazards.map(h=>h.type));
 const input = { left: false, right: false, jump: false, dash: false }, held = new Set(), touch = new Map();
 const keyMap = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyX: 'dash' };
 const STORE = 'laser-rush-v2-session';
@@ -31,6 +34,7 @@ function receive(state) {
   const changed = state.levelId !== room?.levelId;
   state.level ??= changed ? null : room?.level;
   if (state.level) { state.level = { ...state.level, actors: state.actors || [], fireballs: state.fireballs || [], actorTime: state.actorTime || 0 }; }
+  if(changed && state.level)preloadCreatures(state.level.hazards.map(h=>h.type));
   const old = me(); room = state;
   if (!history.length) clockOffset = room.now - Date.now();
   if (changed) { local = null; pending = []; history = []; accumulator = 0; visualOffset = { x: 0, y: 0 }; lastFinish = null; lastDeath = me()?.deaths || 0; particles.length = 0; cam = 0; }
@@ -45,7 +49,7 @@ function receive(state) {
     } else visualOffset = { x: 0, y: 0 };
   }
   history.push({ time: room.now, players: room.players, actors: room.actors || [] }); if (history.length > 12) history.shift();
-  if (p && p.deaths > lastDeath) { lastDeath = p.deaths; sound(100, .25); burst(p, p.deathType === 'lava' ? '#ff9862' : p.color); toast(({ fireball: 'Colpito da una palla di fuoco!', vertical: 'Tagliato dal laser verticale!', rotor: 'Tagliato dal laser rotante!', saw: 'La motosega ti ha preso!', skull: 'Preso dal Teschioragno!', beast: 'Preso dalla Belva!', laser: 'Tagliato a metà!', lava: 'Sciolto nella lava!', acid: 'Dissolto nell’acido!', electric: 'Elettrizzato!', spikes: 'Occhio agli spuntoni!', fall: 'Salto troppo corto…' })[p.deathType] + ' · Si riparte!'); }
+  if (p && p.deaths > lastDeath) { lastDeath = p.deaths; sound(100, .25); burst(p, p.deathType === 'lava' ? '#ff9862' : p.color); toast((({ fireball: 'Colpito da una palla di fuoco!', vertical: 'Tagliato dal laser verticale!', rotor: 'Tagliato dal laser rotante!', saw: 'La motosega ti ha preso!', skull: 'Preso dal Teschioragno!', beast: 'Preso dalla Belva!', laser: 'Tagliato a metà!', lava: 'Sciolto nella lava!', acid: 'Dissolto nell’acido!', electric: 'Elettrizzato!', spikes: 'Occhio agli spuntoni!', fall: 'Salto troppo corto…' })[p.deathType] || (CREATURES[p.deathType] ? 'Preso da '+CREATURES[p.deathType].name+'!' : 'Colpito da un attacco!')) + ' · Si riparte!'); }
   if (p?.finish !== null && p?.finish !== undefined && lastFinish === null) { lastFinish = p.finish; burst(p, '#dcff85', 70); sound(880, .3); toast('Traguardo! Ora puoi seguire gli altri runner.'); }
   show();
 }
@@ -157,6 +161,7 @@ function syncKeys() {
 }
 function clearInput() { held.clear(); touch.clear(); for (const k of Object.keys(input)) { input[k] = false; pressed[k] = false; } }
 addEventListener('keydown', e => {
+  if(document.querySelector('#bestiary').open)return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   if (watching() && ['KeyQ', 'KeyE'].includes(e.code)) { cycleFollow(e.code === 'KeyQ' ? -1 : 1); return; }
   if (keyMap[e.code]) { e.preventDefault(); if (!e.repeat) pressed[keyMap[e.code]] = true; held.add(e.code); syncKeys(); }
@@ -167,6 +172,7 @@ document.querySelectorAll('[data-key]').forEach(b => {
   b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); touch.set(e.pointerId, b.dataset.key); pressed[b.dataset.key] = true; syncKeys(); };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => { touch.delete(e.pointerId); syncKeys(); };
 });
+$('#openBestiary').addEventListener('click',clearInput);
 $('#invite').onclick = invite; $('#leave').onclick = leave;
 $('#follow').onchange = () => { followId = $('#follow').value; cam = Math.max(0, (room.players.find(p => p.id === followId)?.x || 0) - 250); };
 $('#prevRunner').onclick = () => cycleFollow(-1); $('#nextRunner').onclick = () => cycleFollow(1);

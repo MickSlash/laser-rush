@@ -86,7 +86,7 @@ node --test
 
 I test coprono 500 percorsi, 1.500 gare con bot e nemici attivi, collisioni, respawn, scatto, tolleranza dei salti, deadline, cinque round, spettatori, interpolazione e replay di comandi non confermati. L'integrazione usa client WebSocket reali per verificare autenticazione, autorizzazioni del creatore, bot, pronti, ingresso da spettatore, invio del percorso, input, riconnessione e passaggio del ruolo di creatore.
 
-I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica usa Canvas e tre sprite PNG con trasparenza. Le fotografie originali non vengono pubblicate. Vedi assets/README.md per provenienza e prompt degli sprite.
+I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica usa Canvas e 19 sprite PNG con trasparenza. Le fotografie originali non vengono pubblicate. Vedi assets/README.md per provenienza e prompt degli sprite.
 
 ## Mostri e trappole mobili
 
@@ -95,7 +95,7 @@ I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggi
 - La motosega riprende la guida blu, i denti irregolari e la spirale del disegno: la lama gira e scorre avanti e indietro. Toccarla causa il taglio e il respawn iniziale.
 - Teschioragno: pattugliamento oscillante, zampe alternate, mandibola mobile e fluttuazione. Belva: pattugliamento con cambio direzione, passi, braccia, coda e respiro animati. Il contatto con il corpo è letale; i nemici vanno evitati con salto o trampolino.
 - Il movimento dei nemici e le collisioni usano lo stesso tempo e la stessa geometria su server e browser. Gli sprite sono animati per parti via Canvas, senza video o download di fotogrammi durante la partita.
-- Verifica aggiornamento: 17 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
+- Verifica aggiornamento: 21 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
 
 ## Nemici che attaccano
 
@@ -104,3 +104,13 @@ I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggi
 - Spettatori, eliminati, personaggi in respawn e runner già arrivati non vengono inseguiti. I bot sono bersagli come gli umani.
 - Laser verticali alti 150 unità con preavviso di 0,35 secondi e intervallo di spegnimento; occorre aspettare e attraversarli quando sono spenti.
 - Posizioni e stati dei nemici e proiettili sono inclusi negli aggiornamenti WebSocket a 20 Hz. Gli spettatori vedono i nemici interpolati; il personaggio locale usa gli ultimi stati autoritativi con breve estrapolazione.
+
+## Bestiario dei 16 disegni
+
+Il pulsante **Bestiario · 16 nemici** apre le anteprime animate con bersaglio e attacchi reali. Il timer della gara continua: il bestiario non mette in pausa una partita multiplayer. Le illustrazioni sono animate per parti via Canvas, con pose di pattuglia, inseguimento, preparazione, attacco e recupero.
+
+I round introducono rispettivamente 3, 3, 4, 4 e 2 nemici nuovi. Tutti i 16 tipi appaiono in ciascun torneo completo; nella finale tornano anche Squalomorfo e Titanomech. L’ordine cambia con il seed. Belva, Teschioragno e le trappole precedenti restano presenti.
+
+`bestiary.mjs` contiene movimenti e attacchi distinti: cariche, balzi, pugno telescopico, onde d’urto, gocce, acido in parabola, colpi ondulanti, raffiche e schegge. I colpi a distanza mirano alla posizione avvistata, hanno durata limitata e un massimo complessivo di 64 proiettili per stanza (il Teschioragno conserva la soglia di 24). La linea tratteggiata indica la direzione di mira, non l’intera traiettoria dei colpi ad arco o a ventaglio. Il torso è la zona di contatto; appendici decorative e aloni possono sporgere.
+
+Le immagini dei nuovi nemici vengono precaricate per round; il bestiario carica la collezione quando lo apri. Non occorrono librerie di animazione o video. `bestiary.test.mjs` verifica copertura dei 16 tipi, stati, preavvisi, attacchi, esclusione degli spettatori, scadenza e gravità dei proiettili.

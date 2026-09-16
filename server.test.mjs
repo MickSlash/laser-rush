@@ -1,3 +1,4 @@
+import { CREATURE_KEYS, isCreature } from './bestiary.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
@@ -24,7 +25,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     } };
   }
   try {
-    for (const path of ['/assets/skull.png', '/assets/beast.png', '/assets/beast-actions.png']) {
+    for (const path of ['/assets/skull.png', '/assets/beast.png', '/assets/beast-actions.png', ...CREATURE_KEYS.map(k=>'/assets/'+k+'.png')]) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200); assert.equal(response.headers.get('content-type'), 'image/png');
       const png = Buffer.from(await response.arrayBuffer());
@@ -53,6 +54,8 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     assert.ok(JSON.stringify(next).length < text.length);
     const running = await ca.wait(m => m.state?.phase === 'race');
     assert.ok(running.state.actors.some(a => a.type === 'beast'));
+    assert.ok(running.state.actors.some(a=>isCreature(a.type)));
+    for(const module of ['bestiary','creature-art','bestiary-ui']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
     assert.ok(running.state.actors.some(a => a.type === 'skull'));
     assert.ok(Array.isArray(running.state.fireballs));
     assert.ok(!Object.hasOwn(running.state, 'level'), 'i nemici mobili viaggiano senza reinviare il percorso');
