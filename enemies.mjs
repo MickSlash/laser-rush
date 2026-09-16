@@ -1,8 +1,20 @@
-import { hazardPose } from './game.mjs';
+import { hazardPose, fireballPose } from './game.mjs';
 
 const sprites = Object.fromEntries(['skull', 'beast'].map(type => {
   const img = new Image(); img.src = '/assets/' + type + '.png'; return [type, img];
 }));
+const beastActions = new Image(); beastActions.src = '/assets/beast-actions.png';
+// Wider attack cell preserves the extended claws without cropping the adjacent pose.
+const frames = [[0,0,512,512,330,490],[512,0,512,512,315,490],[1024,0,512,512,320,490],[0,512,512,512,290,450],[512,512,600,512,320,450],[1112,512,424,512,253,450]];
+export function drawFireballs(ctx, level, time) {
+  for (const b of level.fireballs || []) {
+    if (time < b.born || time - b.born >= 2.5) continue;
+    const q = fireballPose(b, time);
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.atan2(b.vy, b.vx));
+    for (let i = 3; i >= 0; i--) { ctx.globalAlpha = 1 - i * .22; ctx.fillStyle = i ? '#ff6f29' : '#ffdb69'; ctx.beginPath(); ctx.arc(-i * 6, 0, b.radius - i * 1.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff3bd'; ctx.beginPath(); ctx.arc(1, -1, b.radius * .42, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+}
 
 // Animate regions of the original cutouts: no frame downloads or per-frame allocations.
 function piece(ctx, img, box, dx = 0, dy = 0, angle = 0, pivot = [.5, .5]) {
@@ -10,8 +22,8 @@ function piece(ctx, img, box, dx = 0, dy = 0, angle = 0, pivot = [.5, .5]) {
   ctx.save(); ctx.translate(x + w * pivot[0] + dx, y + h * pivot[1] + dy); ctx.rotate(angle);
   ctx.drawImage(img, x * img.width, y * img.height, w * img.width, h * img.height, -w * pivot[0], -h * pivot[1], w, h); ctx.restore();
 }
-export function drawMovingHazard(ctx, h, time) {
-  const q = hazardPose(h, time);
+export function drawMovingHazard(ctx, h, time, level) {
+  const q = hazardPose(h, time, level);
   ctx.save();
   if (h.type === 'rotor') {
     // A faint full sweep shows the danger envelope even when the beam is vertical.
@@ -49,6 +61,17 @@ export function drawMovingHazard(ctx, h, time) {
     // Art includes decorative limbs; the solid torso is the contact area.
     const skull = h.type === 'skull', w = skull ? 83 : 88, height = skull ? 90 : 86;
     ctx.fillStyle = '#101c2470'; ctx.beginPath(); ctx.ellipse(q.x + h.w / 2, h.y + h.h + 2, 28, 4, 0, 0, Math.PI * 2); ctx.fill();
+    if (q.mode === 'windup') {
+      ctx.font = 'bold 19px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd479'; ctx.fillText('!', q.x + h.w / 2, q.y - 32);
+      if (skull) { ctx.fillStyle = '#ff8d35'; ctx.shadowColor = '#ff632b'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(q.x + h.w / 2, q.y + 27, 4 + Math.max(0, .8 - (q.until - time)) * 8, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0; }
+    }
+    if (!skull && beastActions.complete && beastActions.naturalWidth && q.mode && q.mode !== 'patrol') {
+      const index = q.mode === 'windup' ? 3 : q.mode === 'attack' ? 4 : q.mode === 'recover' ? 5 : Math.floor(time * 11) % 3;
+      const [sx, sy, sw, sh, ax, ay] = frames[index];
+      ctx.translate(q.x + h.w / 2, q.y + h.h); ctx.scale(q.facing * .20, .20); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(beastActions, sx, sy, sw, sh, -ax, -ay, sw, sh);
+      ctx.restore(); return;
+    }
     ctx.translate(q.x + h.w / 2, q.y + h.h); ctx.scale(q.facing * w, height); ctx.translate(-.5, -1);
     ctx.imageSmoothingEnabled = false;
     if (img.complete && img.naturalWidth) {
@@ -57,7 +80,7 @@ export function drawMovingHazard(ctx, h, time) {
         piece(ctx, img, [0, 0, .25, 1], 0, s * .014, s * .035, [1, .55]);
         piece(ctx, img, [.75, 0, .25, 1], 0, -s * .014, -s * .035, [0, .55]);
         piece(ctx, img, [.25, 0, .5, .73]);
-        piece(ctx, img, [.25, .73, .5, .27], 0, (1 + Math.sin(q.stride * .65)) * .02);
+        piece(ctx, img, [.25, .73, .5, .27], 0, q.mode === 'windup' ? .07 : (1 + Math.sin(q.stride * .65)) * .02);
       } else {
         piece(ctx, img, [0, 0, .35, .6], 0, 0, s * .045, [1, .4]);
         piece(ctx, img, [.65, 0, .35, .6], 0, 0, -s * .045, [0, .4]);

@@ -11,7 +11,8 @@ const botNames = ['Pixel', 'Scintilla', 'Turbo', 'Glitch', 'Molla', 'Neon', 'Zip
 export function snapshot(r, full = false) {
   const state = { code: r.code, host: r.host, phase: r.phase, round: r.round, started: r.started,
     now: Date.now(), simTime: r.simTime, ended: r.ended, nextAt: r.nextAt, winner: r.winner,
-    levelId: r.levelId, players: r.players.map(({ input, token, queue, ...p }) => p) };
+    levelId: r.levelId, actors: r.level?.actors || [], fireballs: r.level?.fireballs || [], actorTime: r.level?.actorTime || 0,
+    players: r.players.map(({ input, token, queue, ...p }) => p) };
   if (full) state.level = r.level;
   return state;
 }
@@ -115,7 +116,7 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png' };
+    const files = { '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));

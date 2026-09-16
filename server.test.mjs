@@ -24,7 +24,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     } };
   }
   try {
-    for (const path of ['/assets/skull.png', '/assets/beast.png']) {
+    for (const path of ['/assets/skull.png', '/assets/beast.png', '/assets/beast-actions.png']) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200); assert.equal(response.headers.get('content-type'), 'image/png');
       const png = Buffer.from(await response.arrayBuffer());
@@ -52,6 +52,10 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const next = await ca.wait(m => m.state?.phase === 'countdown' && !Object.hasOwn(m.state, 'level'));
     assert.ok(JSON.stringify(next).length < text.length);
     const running = await ca.wait(m => m.state?.phase === 'race');
+    assert.ok(running.state.actors.some(a => a.type === 'beast'));
+    assert.ok(running.state.actors.some(a => a.type === 'skull'));
+    assert.ok(Array.isArray(running.state.fireballs));
+    assert.ok(!Object.hasOwn(running.state, 'level'), 'i nemici mobili viaggiano senza reinviare il percorso');
     const initial = running.state.players.find(p => p.id === a.id).x;
     ca.ws.send(JSON.stringify({ type: 'input', seq: 1, right: true, x: 999999, finish: 0 }));
     const moved = await ca.wait(m => m.state?.players.some(p => p.id === a.id && p.ack === 1 && p.x > initial));

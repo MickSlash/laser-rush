@@ -21,7 +21,7 @@ export function generate(seed, round) {
     const p = { x: end + gap, y, w }; platforms.push(p);
     hazards.push({ type: (i + round) % 3 === 0 ? 'acid' : 'lava', x: end, y: 530, w: gap, h: 100 });
     const type = ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][i % 7];
-    const h = { type, x: p.x + 215, y: y - 33, w: 70, h: 6, phase: r() * 6 };
+    const h = { id: i, type, x: p.x + 215, y: y - 33, w: 70, h: 6, phase: r() * 6, minX: p.x + 165, maxX: p.x + w - 80 };
     if (type === 'spikes') Object.assign(h, { y: y - 24, w: 40, h: 24 });
     if (type === 'electric') Object.assign(h, { y: y - 52, w: 28, h: 52 });
     if (type === 'rotor') Object.assign(h, { x: p.x + 255, y: y - 30, w: 0, h: 0, radius: 49 + round * 2, speed: .65 + round * .16, arms: round === 5 ? 2 : 1 });
@@ -31,6 +31,7 @@ export function generate(seed, round) {
     // Paired beams form one jumpable obstacle, with ample landing space afterwards.
     if (type === 'laser' && round >= 2) hazards.push({ type: 'laser', x: h.x + 40, y: y - 57, w: 64, h: 6, phase: h.phase + .65 });
     if (type === 'laser' && round === 5) hazards.push({ type: 'laser', x: h.x + 70, y: y - 20, w: 50, h: 6, phase: h.phase + 1.2 });
+    if (type === 'electric') hazards.push({ type: 'vertical', x: p.x + 285, y: y - 150, w: 7, h: 150, phase: h.phase, period: 3.8 - round * .15 });
     if (i % 4 === 2) pads.push({ x: p.x + 140, y: y - 8, w: 40, h: 8 });
     end = p.x + w;
   }
@@ -46,19 +47,27 @@ export function reset(p) {
   Object.assign(p, { x: 70, y: 390, vx: 0, vy: 0, ground: false, coyote: 0, jumpBuffer: 0, jumpHeld: false, dashHeld: false, dashTime: 0, dashCooldown: 0, facing: 1, dead: 0, finish: null, input: {} });
 }
 export function active(h, t, round) {
+  if (h.type === 'vertical') return ((t + h.phase) % h.period + h.period) % h.period < h.period * .48;
   return h.type === 'laser' ? Math.sin(t * (1.7 + round * .15) + h.phase) > .05 : h.type === 'electric' ? Math.sin(t * 2 + h.phase) > -.25 : true;
 }
 export function warning(h, t, round) { return !active(h, t, round) && active(h, t + .35, round); }
 function overlaps(a, b) { return a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h; }
 // Geometry is shared by server, prediction and drawing; moving hazards never trust client positions.
-export function hazardPose(h, t) {
+export function hazardPose(h, t, level) {
+  const actor = level?.actors?.find(a => a.id === h.id && a.type === h.type);
+  if (actor) {
+    const lead = Math.max(0, Math.min(.1, t - (level.actorTime || 0)));
+    return { ...actor, x: actor.x + actor.vx * lead, stride: t * (actor.mode === 'chase' ? 15 : 5) };
+  }
   const phase = t * (h.speed || 1) + (h.phase || 0);
   if (h.type === 'rotor') return { x: h.x, y: h.y, angle: phase };
   if (h.type === 'saw') return { x: h.x + Math.sin(phase) * h.range, y: h.y, angle: t * 9 };
   if (h.type === 'skull' || h.type === 'beast') return { x: h.x + Math.sin(phase) * h.range, y: h.y - (h.type === 'skull' ? (1 + Math.sin(phase * 2)) * 3 : 0), facing: Math.cos(phase) >= 0 ? 1 : -1, stride: phase * 6 };
   return h;
 }
-export function hazardBounds(h) {
+export function hazardBounds(h, level) {
+  const actor = level?.actors?.find(a => a.id === h.id && a.type === h.type);
+  if (actor) return { x: actor.x, y: actor.y, w: h.w, h: h.h };
   const extent = h.type === 'rotor' ? h.radius : h.type === 'saw' ? h.radius + h.range : h.range || 0;
   return { x: h.x - extent, y: h.y - (h.radius || 0), w: h.w + extent * 2, h: h.h + (h.radius || 0) * 2 };
 }
@@ -70,9 +79,9 @@ function segmentBox(ax, ay, bx, by, box) {
   }
   return true;
 }
-export function hitsHazard(p, h, t, round) {
+export function hitsHazard(p, h, t, round, level) {
   if (!active(h, t, round)) return false;
-  const q = hazardPose(h, t);
+  const q = hazardPose(h, t, level);
   if (h.type === 'rotor') {
     for (let arm = 0; arm < h.arms; arm++) {
       const a = q.angle + arm * Math.PI / 2, dx = Math.cos(a) * h.radius, dy = Math.sin(a) * h.radius;
@@ -84,7 +93,47 @@ export function hitsHazard(p, h, t, round) {
     const dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
     return dx * dx + dy * dy < h.radius ** 2;
   }
+  if (h.type === 'beast' && q.mode === 'attack') return overlaps(p, { x: q.x + (q.facing < 0 ? -27 : 0), y: q.y + 10, w: h.w + 27, h: h.h - 10 });
   return overlaps(p, { ...h, x: q.x, y: q.y });
+}
+export function fireballPose(b, time) { const t = Math.max(0, time - b.born); return { x: b.x + b.vx * t, y: b.y + b.vy * t }; }
+export function updateEnemies(level, players, dt, time) {
+  level.actors ??= level.hazards.filter(h => h.type === 'beast' || h.type === 'skull').map(h => ({ id: h.id, type: h.type, x: h.x, y: h.y, vx: 0, facing: -1, mode: 'patrol', until: 0, cooldown: 0 }));
+  level.fireballs ??= [];
+  level.fireballs = level.fireballs.filter(b => time - b.born < 2.5);
+  level.actorTime = time;
+  const alive = players.filter(p => !p.spectator && !p.eliminated && !p.dead && p.finish === null);
+  for (const a of level.actors) {
+    const h = level.hazards.find(h => h.id === a.id && h.type === a.type);
+    // Enemies see runners on their platform and ignore spectators, corpses and finishers.
+    const targets = alive.filter(p => p.x + p.w > h.minX - 45 && p.x < h.maxX + 45 && Math.abs(p.y + p.h - (h.y + h.h)) < 145);
+    const target = targets.sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x))[0];
+    a.vx = 0;
+    if (a.mode === 'windup' && time >= a.until) {
+      if (a.type === 'beast') { a.mode = 'attack'; a.until = time + .24; }
+      else {
+        const dx = a.aimX - (a.x + h.w / 2), dy = a.aimY - (a.y + 27), length = Math.hypot(dx, dy) || 1, speed = 145 + level.round * 12;
+        if (level.fireballs.length < 24) level.fireballs.push({ id: a.id + ':' + time.toFixed(3), x: a.x + h.w / 2, y: a.y + 27, vx: dx / length * speed, vy: dy / length * speed, born: time, radius: 9 });
+        a.mode = 'recover'; a.until = time + .6; a.cooldown = time + 2.3 - level.round * .12;
+      }
+    }
+    if (a.mode === 'attack' && time >= a.until) { a.mode = 'recover'; a.until = time + .65; a.cooldown = time + 1.1; }
+    if (a.mode === 'recover' && time >= a.until) a.mode = 'patrol';
+    if (a.mode === 'attack') a.vx = a.facing * 215;
+    else if (!['windup', 'recover'].includes(a.mode)) {
+      if (target) {
+        a.facing = target.x + target.w / 2 < a.x + h.w / 2 ? -1 : 1;
+        const distance = Math.abs(target.x - a.x);
+        if (time >= a.cooldown && (a.type === 'skull' || distance < 88)) {
+          a.mode = 'windup'; a.until = time + (a.type === 'skull' ? .8 : .45);
+          a.aimX = target.x + target.w / 2; a.aimY = target.y + target.h / 2;
+        } else if (a.type === 'beast') { a.mode = 'chase'; a.vx = a.facing * (155 + level.round * 14); }
+        else a.mode = 'patrol';
+      } else { a.mode = 'patrol'; a.vx = a.facing * 32; }
+    }
+    a.x = Math.max(h.minX, Math.min(h.maxX - h.w, a.x + a.vx * dt));
+    if (!target && (a.x <= h.minX || a.x >= h.maxX - h.w)) a.facing *= -1;
+  }
 }
 export function step(p, level, dt, time) {
   if (p.eliminated || p.spectator || p.finish !== null) return;
@@ -107,7 +156,11 @@ export function step(p, level, dt, time) {
   }
   for (const pad of level.pads) if (p.ground && overlaps(p, { ...pad, y: pad.y - 1, h: 12 })) { p.vy = -760; p.ground = false; p.coyote = 0; }
   let death = null;
-  for (const h of level.hazards) if (hitsHazard(p, h, time, level.round)) { death = h.type; break; }
+  for (const h of level.hazards) if (hitsHazard(p, h, time, level.round, level)) { death = h.type; break; }
+  for (const b of level.fireballs || []) {
+    const q = fireballPose(b, time), dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
+    if (time >= b.born && time - b.born < 2.5 && dx * dx + dy * dy < b.radius ** 2) { death = 'fireball'; break; }
+  }
   if (p.y > 650) death = 'fall';
   if (death) { p.deaths++; p.dead = .85; p.deathType = death; p.vx = 0; p.dashTime = 0; return; }
   if (p.x >= level.finish) p.finish = time;
@@ -116,8 +169,13 @@ const botPlans = new WeakMap(), botAttempts = new WeakMap();
 // A short jump preview lets bots wait for moving obstacles. Decisions are cached, not run every tick.
 function safeJump(p, level, time) {
   const copy = { ...p, input: { right: true, jump: true } };
-  const nearby = { ...level, hazards: level.hazards.filter(h => { const b = hazardBounds(h); return b.x + b.w > p.x - 20 && b.x < p.x + 300; }) };
+  const nearby = { ...level, hazards: level.hazards.filter(h => { const b = hazardBounds(h, level); return b.x + b.w > p.x - 20 && b.x < p.x + 300; }) };
+  if (level.actors) {
+    nearby.actors = level.actors.filter(a => nearby.hazards.some(h => h.id === a.id && h.type === a.type)).map(a => ({ ...a }));
+    nearby.fireballs = [...(level.fireballs || [])];
+  }
   for (let i = 1; i <= 52; i++) {
+    if (nearby.actors) updateEnemies(nearby, [copy], DT, time + i * DT);
     step(copy, nearby, DT, time + i * DT); copy.input.jump = false;
     if (copy.dead) return false;
   }
@@ -128,9 +186,9 @@ export function botInput(p, level, time) {
   const platform = level.platforms.find(b => p.x + p.w > b.x && p.x < b.x + b.w && Math.abs(p.y + p.h - b.y) < 4);
   const result = { right: true, jump: false };
   if (!p.ground || !platform) return result;
-  const hazard = level.hazards.find(h => { const b = hazardBounds(h); return !['lava', 'acid'].includes(h.type) && h.x + h.w > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
+  const hazard = level.hazards.find(h => { const b = hazardBounds(h, level); return !['lava', 'acid'].includes(h.type) && (level.actors && ['beast', 'skull'].includes(h.type) ? b.x + b.w : h.x + h.w) > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
   const edge = platform.x + platform.w - (p.x + p.w);
-  const distance = hazard ? hazardBounds(hazard).x - (p.x + p.w) : Infinity;
+  const distance = hazard ? hazardBounds(hazard, level).x - (p.x + p.w) : Infinity;
   let threshold = hazard?.type === 'rotor' ? 43 : 60;
   const platformIndex = level.platforms.indexOf(platform);
   // Deterministic reaction errors vary by runner, seed and attempt, then diminish after failures.
@@ -140,6 +198,10 @@ export function botInput(p, level, time) {
   const errorBudget = p.difficulty === 'easy' ? 3 : p.difficulty === 'hard' ? ((level.seed + (p.botIndex || 0)) % 5 === 0 ? 1 : 0) : 2;
   const mistake = roundDeaths < errorBudget && platformIndex === 1 + ((p.botIndex || 0) + level.seed + roundDeaths) % 3;
   if (mistake) threshold = -25;
+  if (hazard?.type === 'beast' && !mistake) threshold = 95;
+  if (hazard?.type === 'vertical') {
+    if (distance < 60) { result.right = !active(hazard, time, level.round) && !active(hazard, time + .45, level.round); return result; }
+  }
   if (distance < threshold) {
     let plan = botPlans.get(p);
     if (!plan || time >= plan.until || plan.hazard !== hazard || plan.deaths !== p.deaths) {
@@ -148,6 +210,7 @@ export function botInput(p, level, time) {
     result.jump = plan.jump; result.right = plan.jump;
   }
   if (edge < 20) result.jump = true;
+  if (!mistake && (level.fireballs || []).some(b => { const q = fireballPose(b, time); return Math.abs(q.x - (p.x + 12)) < 110 && Math.abs(q.y - (p.y + 20)) < 30 && (q.x - p.x) * b.vx < 0; })) result.jump = true;
   // Less experienced runners hesitate only on safe ground; movement speed is identical.
   const hesitation = p.difficulty === 'easy' ? .8 : p.difficulty === 'normal' ? .25 : 0;
   const cycle = (time + (p.botIndex || 0) * .61) % 5;
@@ -157,6 +220,7 @@ export function botInput(p, level, time) {
 export function advance(room, now) {
   if (room.phase !== 'race') return;
   const elapsed = (now - room.started) / 1000;
+  if (elapsed < ROUND_SECONDS) updateEnemies(room.level, room.players, DT, elapsed);
   // Check the deadline before movement: arriving on the next tick is too late.
   if (elapsed < ROUND_SECONDS) for (const p of room.players) {
     if (p.bot) p.input = botInput(p, room.level, elapsed);

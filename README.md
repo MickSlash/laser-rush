@@ -84,9 +84,9 @@ Le prestazioni su Internet dipendono da ping, dispositivo e host. La verifica lo
 node --test
 ```
 
-I test coprono 500 percorsi, 1.500 gare complete con bot, collisioni, respawn, scatto, tolleranza dei salti, deadline, cinque round, spettatori, interpolazione e replay di comandi non confermati. L'integrazione usa client WebSocket reali per verificare autenticazione, autorizzazioni del creatore, bot, pronti, ingresso da spettatore, invio del percorso, input, riconnessione e passaggio del ruolo di creatore.
+I test coprono 500 percorsi, 1.500 gare con bot e nemici attivi, collisioni, respawn, scatto, tolleranza dei salti, deadline, cinque round, spettatori, interpolazione e replay di comandi non confermati. L'integrazione usa client WebSocket reali per verificare autenticazione, autorizzazioni del creatore, bot, pronti, ingresso da spettatore, invio del percorso, input, riconnessione e passaggio del ruolo di creatore.
 
-I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica usa Canvas e due sprite PNG con trasparenza. Le fotografie originali non vengono pubblicate. Vedi assets/README.md per provenienza e prompt degli sprite.
+I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica usa Canvas e tre sprite PNG con trasparenza. Le fotografie originali non vengono pubblicate. Vedi assets/README.md per provenienza e prompt degli sprite.
 
 ## Mostri e trappole mobili
 
@@ -95,4 +95,12 @@ I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggi
 - La motosega riprende la guida blu, i denti irregolari e la spirale del disegno: la lama gira e scorre avanti e indietro. Toccarla causa il taglio e il respawn iniziale.
 - Teschioragno: pattugliamento oscillante, zampe alternate, mandibola mobile e fluttuazione. Belva: pattugliamento con cambio direzione, passi, braccia, coda e respiro animati. Il contatto con il corpo è letale; i nemici vanno evitati con salto o trampolino.
 - Il movimento dei nemici e le collisioni usano lo stesso tempo e la stessa geometria su server e browser. Gli sprite sono animati per parti via Canvas, senza video o download di fotogrammi durante la partita.
-- Verifica aggiornamento: 14 test, inclusi 500 percorsi e 1.500 gare bot completate entro 180 secondi. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
+- Verifica aggiornamento: 17 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
+
+## Nemici che attaccano
+
+- La Belva avvista il runner più vicino nella propria zona, corre verso di lui, prepara l’artigliata per 0,45 secondi, attacca e recupera. Sei nuove pose raster animano corsa, preparazione, colpo e recupero. Resta sulla propria piattaforma e lascia libera la zona di atterraggio.
+- Il Teschioragno prepara la palla di fuoco per 0,8 secondi: compare un punto esclamativo e la mandibola si apre. Il colpo è diretto verso la posizione avvistata, non segue il bersaglio in volo. I proiettili durano 2,5 secondi e sono limitati a 24 per stanza.
+- Spettatori, eliminati, personaggi in respawn e runner già arrivati non vengono inseguiti. I bot sono bersagli come gli umani.
+- Laser verticali alti 150 unità con preavviso di 0,35 secondi e intervallo di spegnimento; occorre aspettare e attraversarli quando sono spenti.
+- Posizioni e stati dei nemici e proiettili sono inclusi negli aggiornamenti WebSocket a 20 Hz. Gli spettatori vedono i nemici interpolati; il personaggio locale usa gli ultimi stati autoritativi con breve estrapolazione.

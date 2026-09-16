@@ -1,4 +1,4 @@
-import { drawMovingHazard } from './enemies.mjs';
+import { drawMovingHazard, drawFireballs } from './enemies.mjs';
 import { generate, active, warning, hazardBounds, THEMES, DT, step } from './game.mjs';
 import { reconcile, interpolate } from './netcode.mjs';
 const $ = s => document.querySelector(s), canvas = $('#game'), ctx = canvas.getContext('2d');
@@ -30,6 +30,7 @@ function burst(p, color, count = 20) {
 function receive(state) {
   const changed = state.levelId !== room?.levelId;
   state.level ??= changed ? null : room?.level;
+  if (state.level) { state.level = { ...state.level, actors: state.actors || [], fireballs: state.fireballs || [], actorTime: state.actorTime || 0 }; }
   const old = me(); room = state;
   if (!history.length) clockOffset = room.now - Date.now();
   if (changed) { local = null; pending = []; history = []; accumulator = 0; visualOffset = { x: 0, y: 0 }; lastFinish = null; lastDeath = me()?.deaths || 0; particles.length = 0; cam = 0; }
@@ -43,8 +44,8 @@ function receive(state) {
       visualOffset.x = Math.max(-45, Math.min(45, visualOffset.x)); visualOffset.y = Math.max(-45, Math.min(45, visualOffset.y));
     } else visualOffset = { x: 0, y: 0 };
   }
-  history.push({ time: room.now, players: room.players }); if (history.length > 12) history.shift();
-  if (p && p.deaths > lastDeath) { lastDeath = p.deaths; sound(100, .25); burst(p, p.deathType === 'lava' ? '#ff9862' : p.color); toast(({ rotor: 'Tagliato dal laser rotante!', saw: 'La motosega ti ha preso!', skull: 'Preso dal Teschioragno!', beast: 'Preso dalla Belva!', laser: 'Tagliato a metà!', lava: 'Sciolto nella lava!', acid: 'Dissolto nell’acido!', electric: 'Elettrizzato!', spikes: 'Occhio agli spuntoni!', fall: 'Salto troppo corto…' })[p.deathType] + ' · Si riparte!'); }
+  history.push({ time: room.now, players: room.players, actors: room.actors || [] }); if (history.length > 12) history.shift();
+  if (p && p.deaths > lastDeath) { lastDeath = p.deaths; sound(100, .25); burst(p, p.deathType === 'lava' ? '#ff9862' : p.color); toast(({ fireball: 'Colpito da una palla di fuoco!', vertical: 'Tagliato dal laser verticale!', rotor: 'Tagliato dal laser rotante!', saw: 'La motosega ti ha preso!', skull: 'Preso dal Teschioragno!', beast: 'Preso dalla Belva!', laser: 'Tagliato a metà!', lava: 'Sciolto nella lava!', acid: 'Dissolto nell’acido!', electric: 'Elettrizzato!', spikes: 'Occhio agli spuntoni!', fall: 'Salto troppo corto…' })[p.deathType] + ' · Si riparte!'); }
   if (p?.finish !== null && p?.finish !== undefined && lastFinish === null) { lastFinish = p.finish; burst(p, '#dcff85', 70); sound(880, .3); toast('Traguardo! Ora puoi seguire gli altri runner.'); }
   show();
 }
@@ -197,6 +198,14 @@ function renderPlayers() {
     return interpolate(a?.players.find(x => x.id === p.id), b?.players.find(x => x.id === p.id) || p, alpha);
   });
 }
+function observedLevel(level, t) {
+  if (!watching() || history.length < 2) return level;
+  const stamp = Date.now() + clockOffset - 100;
+  let a = history[0], b = history.at(-1);
+  for (let i = 1; i < history.length; i++) if (history[i].time >= stamp) { a = history[i - 1]; b = history[i]; break; }
+  const alpha = b.time > a.time ? (stamp - a.time) / (b.time - a.time) : 1;
+  return { ...level, actorTime: Math.max(0, t - .1), actors: b.actors.map(actor => interpolate(a.actors.find(old => old.id === actor.id), actor, alpha)) };
+}
 async function restore() {
   try { token = sessionStorage.getItem(STORE); } catch {}
   if (token) {
@@ -210,12 +219,12 @@ function rect(x,y,w,h,c,r=0){ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,w
 function tree(x,y,size,color){ctx.fillStyle=color;ctx.fillRect(x-5*size,y-50*size,10*size,70*size);ctx.beginPath();ctx.moveTo(x,y-190*size);for(let j=0;j<4;j++){ctx.lineTo(x+(30+j*12)*size,y-(145-j*37)*size);ctx.lineTo(x+(17+j*10)*size,y-(150-j*37)*size);}ctx.lineTo(x-67*size,y-30*size);for(let j=3;j>=0;j--){ctx.lineTo(x-(17+j*10)*size,y-(150-j*37)*size);ctx.lineTo(x-(30+j*12)*size,y-(145-j*37)*size);}ctx.closePath();ctx.fill();}
 function runner(p,t){ctx.save();ctx.translate(p.x,p.y);const c=p.color;if(p.dashTime>0){ctx.globalAlpha=.2;rect(-p.facing*30,3,24,27,c,5);ctx.globalAlpha=.4;rect(-p.facing*15,1,24,30,c,5);ctx.globalAlpha=1;}let a=p.dead>0?(1-p.dead/.85):0;
  if(p.dead>0&&(p.deathType==='lava'||p.deathType==='acid')){ctx.translate(0,34*a);ctx.scale(1+a,Math.max(.05,1-a));ctx.globalAlpha=1-a;}
- if(p.dead>0&&['laser','rotor','saw'].includes(p.deathType)){ctx.save();ctx.translate(-a*35,-a*12);ctx.rotate(-a);rect(0,0,24,17,c,5);rect(5,7,15,7,'#233b29',3);ctx.restore();ctx.translate(a*30,a*20);ctx.rotate(a);rect(0,17,24,17,c,3);}
+ if(p.dead>0&&['laser','vertical','rotor','saw'].includes(p.deathType)){ctx.save();ctx.translate(-a*35,-a*12);ctx.rotate(-a);rect(0,0,24,17,c,5);rect(5,7,15,7,'#233b29',3);ctx.restore();ctx.translate(a*30,a*20);ctx.rotate(a);rect(0,17,24,17,c,3);}
  else{if(p.dead>0){ctx.globalAlpha=1-a;ctx.rotate(a*5);}rect(0,0,24,29,c,6);rect(5,7,16,9,'#243b2c',3);rect(8,9,4,3,'#e4faca',1);rect(15,9,3,3,'#e4faca',1);const walk=p.ground&&p.vx?Math.sin(t*22)*3:0;rect(3,27,6,7+walk,c,2);rect(16,27,6,7-walk,c,2);rect(-4,13,5,12,c,2);}
  ctx.restore();if(!p.dead){ctx.font='10px "DM Sans",sans-serif';ctx.textAlign='center';ctx.fillStyle=p.id===id?'#e7ffd1':'#bfcca9';ctx.fillText(p.name+(p.bot?' · BOT':p.id===id?' · TU':''),p.x+12,p.y-13);if(p.id===id){ctx.fillStyle='#c2f66b';ctx.beginPath();ctx.moveTo(p.x+8,p.y-9);ctx.lineTo(p.x+16,p.y-9);ctx.lineTo(p.x+12,p.y-4);ctx.fill();}}
 }
 let last=performance.now();function draw(now){const dt=Math.min(.1,(now-last)/1000);last=now;simulate(dt);if(now-lastHud>200){updateHud();lastHud=now;}const W=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(W*dpr)||canvas.height!==Math.round(H*dpr)){canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);}ctx.setTransform(dpr,0,0,dpr,0,0);const scale=H/600,vw=W/scale;
- const level=room?.level||preview,theme=THEMES[(room?.round||1)-1],t=room?.started?Math.max(0,(Date.now()+clockOffset-room.started)/1000):now/1000;
+ const theme=THEMES[(room?.round||1)-1],t=room?.started?Math.max(0,(Date.now()+clockOffset-room.started)/1000):now/1000,level=observedLevel(room?.level||preview,t);
  const ps=renderPlayers(),target=watching()?ps.find(p=>p.id===followId):ps.find(p=>p.id===id),desired=Math.max(0,Math.min((target?.x||280)-vw*.27,Math.max(0,level.width-vw)));cam+=(desired-cam)*(1-Math.exp(-10*dt));
  const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,theme.sky);grad.addColorStop(1,theme.mist);ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);ctx.save();ctx.scale(scale,scale);
  ctx.fillStyle='#d6e4ad';ctx.globalAlpha=.2;ctx.beginPath();ctx.arc(vw*.72,120,53,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
@@ -223,12 +232,14 @@ let last=performance.now();function draw(now){const dt=Math.min(.1,(now-last)/10
  for(let i=0;i<25;i++){ctx.fillStyle='#d0e49a55';ctx.beginPath();ctx.arc((i*113.7+Math.sin(t*.3+i)*20)%vw,70+(i*67)%400+Math.cos(t+i)*8,1.4,0,Math.PI*2);ctx.fill();}
  ctx.translate(-cam,0);
  for(const p of level.platforms){if(p.x+p.w<cam||p.x>cam+vw)continue;rect(p.x,p.y,p.w,660-p.y,'#1a281e',4);rect(p.x,p.y,p.w,9,theme.grass,3);rect(p.x,p.y+8,p.w,9,'#405832');for(let x=p.x+12;x<p.x+p.w;x+=23){ctx.strokeStyle='#34422a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,p.y+25);ctx.lineTo(x+6,p.y+33);ctx.lineTo(x+3,p.y+44);ctx.stroke();}for(let x=p.x+4;x<p.x+p.w;x+=17){ctx.strokeStyle='#99ae64';ctx.beginPath();ctx.moveTo(x,p.y);ctx.lineTo(x-2,p.y-5-(x%5));ctx.stroke();}}
- for(const h of level.hazards){const bounds=hazardBounds(h);if(bounds.x+bounds.w+50<cam||bounds.x-50>cam+vw)continue;const hazardTime=watching()?Math.max(0,t-.1):t,on=active(h,hazardTime,level.round),warn=warning(h,hazardTime,level.round);
- drawMovingHazard(ctx,h,hazardTime);
+ for(const h of level.hazards){const bounds=hazardBounds(h,level);if(bounds.x+bounds.w+50<cam||bounds.x-50>cam+vw)continue;const hazardTime=watching()?Math.max(0,t-.1):t,on=active(h,hazardTime,level.round),warn=warning(h,hazardTime,level.round);
+ drawMovingHazard(ctx,h,hazardTime,level);
  if(h.type==='lava'||h.type==='acid'){const acid=h.type==='acid';rect(h.x,h.y,h.w,h.h,acid?'#639a38':'#d65b32');ctx.fillStyle=acid?'#c0ee68':'#ffb65d';ctx.beginPath();ctx.moveTo(h.x,h.y+5);for(let x=0;x<=h.w;x+=4)ctx.lineTo(h.x+x,h.y+Math.sin(x*.07+t*3)*3);ctx.lineTo(h.x+h.w,h.y+11);ctx.lineTo(h.x,h.y+11);ctx.fill();for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(h.x+10+(i*31)%(h.w-10),h.y+14+((i*13+t*10)%35),3,0,Math.PI*2);ctx.strokeStyle=acid?'#b8e768':'#ffab54';ctx.stroke();}}
  if(h.type==='spikes'){ctx.fillStyle='#bec7b0';for(let x=h.x;x<h.x+h.w;x+=13){ctx.beginPath();ctx.moveTo(x,h.y+h.h);ctx.lineTo(x+6.5,h.y);ctx.lineTo(x+13,h.y+h.h);ctx.fill();ctx.fillStyle='#83977c';}}
+ if(h.type==='vertical'){rect(h.x-6,h.y-8,19,10,'#303d35',3);rect(h.x-6,h.y+h.h-3,19,10,'#303d35',3);ctx.globalAlpha=on?1:warn?.6:.12;ctx.shadowColor='#ff644d';ctx.shadowBlur=on?16:0;rect(h.x,h.y,h.w,h.h,'#ff7763',2);rect(h.x+2,h.y,2,h.h,'#ffe6bb');ctx.shadowBlur=0;ctx.globalAlpha=1;}
  if(h.type==='laser'){rect(h.x-10,h.y-13,14,31,'#28302b',3);rect(h.x-6,h.y-6,7,18,on?'#ff8a76':'#7b6552',2);ctx.globalAlpha=on?1:warn?.65:.16;ctx.shadowColor='#ff644d';ctx.shadowBlur=on?18:0;rect(h.x,h.y,h.w,h.h,'#ff7763',2);rect(h.x,h.y+2,h.w,2,'#ffe1b3');ctx.shadowBlur=0;ctx.globalAlpha=1;}
  if(h.type==='electric'){rect(h.x-5,h.y+h.h-4,38,9,'#4a5333',3);ctx.globalAlpha=on?1:warn?.65:.18;ctx.strokeStyle='#e8ed88';ctx.lineWidth=3;ctx.shadowColor='#d9f17f';ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(h.x+19,h.y);ctx.lineTo(h.x+6,h.y+22);ctx.lineTo(h.x+22,h.y+22);ctx.lineTo(h.x+8,h.y+48);ctx.stroke();ctx.shadowBlur=0;ctx.globalAlpha=1;}}
+ drawFireballs(ctx,level,watching()?Math.max(0,t-.1):t);
  for(const p of level.pads){rect(p.x,p.y,p.w,8,'#c0f274',3);ctx.strokeStyle='#afdb7d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x+20,p.y-18,12,0,Math.PI*2);ctx.moveTo(p.x+20,p.y-10);ctx.lineTo(p.x+20,p.y-25);ctx.moveTo(p.x+14,p.y-19);ctx.lineTo(p.x+20,p.y-25);ctx.lineTo(p.x+26,p.y-19);ctx.stroke();}
  const f=level.platforms.at(-1);rect(level.finish,f.y-115,5,115,'#d4e2b8');for(let a=0;a<5;a++)for(let b=0;b<3;b++)rect(level.finish+5+a*10,f.y-115+b*10,10,10,(a+b)%2?'#233421':'#d9f4a4');ctx.font='10px sans-serif';ctx.fillStyle='#c3da9a';ctx.textAlign='left';ctx.fillText('TRAGUARDO',level.finish-25,f.y-130);
  rect(50,410,6,30,'#97b264');ctx.font='10px sans-serif';ctx.fillStyle='#c3da9a';ctx.fillText('PARTENZA →',50,485);

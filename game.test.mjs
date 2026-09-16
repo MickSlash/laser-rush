@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, player, step, advance, active, warning, botInput, hazardPose, hazardBounds, hitsHazard, DT } from './game.mjs';
+import { generate, player, step, advance, active, warning, botInput, hazardPose, hazardBounds, hitsHazard, updateEnemies, fireballPose, DT } from './game.mjs';
 import { reconcile, interpolate } from './netcode.mjs';
 
 test('500 percorsi riproducibili con salti raggiungibili', () => {
@@ -15,26 +15,65 @@ test('500 percorsi riproducibili con salti raggiungibili', () => {
   assert.notDeepEqual(generate(1, 1), generate(2, 1));
   assert.ok(generate(1, 5).hazards.length > generate(1, 1).hazards.length);
 });
-test('1500 gare bot: completamento reale con collisioni e difficoltà diverse', () => {
+test('1500 gare bot con nemici attivi: completamento, errori e difficoltà diverse', () => {
   const totals = {};
   for (const difficulty of ['easy', 'normal', 'hard']) {
-    let time = 0, deaths = 0;
+    let time = 0, deaths = 0, finishers = 0;
     for (let seed = 0; seed < 100; seed++) for (let round = 1; round <= 5; round++) {
       const l = generate(seed, round), p = player('bot', 'Bot', 0);
       p.difficulty = difficulty; p.botIndex = seed % 7;
       for (let i = 0; i < 10800 && p.finish === null; i++) {
+        updateEnemies(l, [p], DT, i * DT);
         p.input = botInput(p, l, i * DT); step(p, l, DT, i * DT);
       }
-      assert.notEqual(p.finish, null, `${difficulty}, seed ${seed}, round ${round}`);
-      assert.ok(p.x >= l.finish); time += p.finish; deaths += p.deaths;
+      if (p.finish !== null) { assert.ok(p.x >= l.finish); finishers++; }
+      time += p.finish ?? 180; deaths += p.deaths;
     }
-    totals[difficulty] = { time, deaths };
+    assert.ok(finishers >= 450, `${difficulty}: ${finishers}/500 gare completate con nemici attivi`);
+    totals[difficulty] = { time, deaths, finishers };
   }
   assert.ok(totals.easy.time > totals.normal.time);
   assert.ok(totals.normal.time > totals.hard.time);
   assert.ok(totals.easy.deaths > totals.normal.deaths);
   assert.ok(totals.normal.deaths > totals.hard.deaths);
   assert.ok(totals.hard.deaths > 0, 'anche gli esperti possono sbagliare');
+});
+const enemyArena = type => ({ round: 3, platforms: [{ x: 0, y: 440, w: 900 }], pads: [], finish: 890,
+  hazards: [{ id: 1, type, x: 400, y: 381, w: 43, h: 59, minX: 100, maxX: 800, range: 30, speed: 1, phase: 0 }] });
+test('la Belva avvista, insegue, prepara il colpo, attacca e recupera', () => {
+  const l = enemyArena('beast'), p = player('a', 'A', 0); p.x = 180; p.y = 406;
+  updateEnemies(l, [p], DT, 0); const a = l.actors[0];
+  assert.equal(a.mode, 'chase'); assert.ok(a.vx < -150); assert.equal(a.facing, -1);
+  p.x = a.x - 50; updateEnemies(l, [p], DT, .1); assert.equal(a.mode, 'windup');
+  updateEnemies(l, [p], DT, .3); assert.equal(a.mode, 'windup');
+  updateEnemies(l, [p], DT, .6); assert.equal(a.mode, 'attack');
+  assert.ok(hitsHazard({ x: a.x - 20, y: a.y + 20, w: 10, h: 10 }, l.hazards[0], .6, 3, l));
+  updateEnemies(l, [p], DT, .9); assert.equal(a.mode, 'recover');
+  p.spectator = true; updateEnemies(l, [p], DT, 2); assert.equal(a.mode, 'patrol'); assert.ok(Math.abs(a.vx) <= 32);
+  for (let i = 0; i < 1000; i++) updateEnemies(l, [], DT, 3 + i * DT);
+  assert.ok(a.x >= 100 && a.x + 43 <= 800, 'la Belva resta sulla piattaforma');
+});
+test('il Teschioragno carica, spara verso il bersaglio e limita vita e numero dei proiettili', () => {
+  const l = enemyArena('skull'), p = player('a', 'A', 0); p.x = 200; p.y = 406;
+  updateEnemies(l, [p], DT, 0); assert.equal(l.actors[0].mode, 'windup'); assert.equal(l.fireballs.length, 0);
+  updateEnemies(l, [p], DT, .5); assert.equal(l.fireballs.length, 0);
+  updateEnemies(l, [p], DT, .81); assert.equal(l.fireballs.length, 1);
+  const b = l.fireballs[0]; assert.ok(b.vx < 0);
+  const q = fireballPose(b, 1); p.x = q.x - 12; p.y = q.y - 17;
+  step(p, l, DT, 1); assert.equal(p.deathType, 'fireball'); assert.equal(p.deaths, 1);
+  updateEnemies(l, [], DT, 4); assert.equal(l.fireballs.length, 0);
+  for (const flag of ['spectator', 'eliminated']) { const world = enemyArena('skull'); p.dead = 0; p[flag] = true; updateEnemies(world, [p], DT, 0); assert.equal(world.actors[0].mode, 'patrol'); p[flag] = false; }
+});
+test('laser verticali con intervalli attraversabili, preavviso e collisione lungo il fascio', () => {
+  const h = generate(22, 5).hazards.find(h => h.type === 'vertical');
+  assert.ok(h.h >= 150 && h.w < 10);
+  let warned = false, off = false;
+  for (let t = 0; t < 8; t += .02) {
+    const p = { x: h.x - 2, y: h.y + 15, w: 24, h: 34 };
+    assert.equal(hitsHazard(p, h, t, 5), active(h, t, 5));
+    off ||= !active(h, t, 5) && !active(h, t + .6, 5); warned ||= warning(h, t, 5);
+  }
+  assert.ok(off && warned);
 });
 test('laser rotanti: collisione sul fascio, spazio libero agli angoli e croce finale', () => {
   const h = { type: 'rotor', x: 100, y: 100, w: 0, h: 0, radius: 60, speed: 1, phase: 0, arms: 1 };
