@@ -1,6 +1,6 @@
 # LASER RUSH 2
 
-Platform multiplayer browser per otto partecipanti (umani, bot e spettatori), ispirato ai disegni originali: conifere, acido, bolle, fulmini, laser, trampolini, spuntoni e lava.
+Platform multiplayer browser per otto partecipanti (umani, bot e spettatori), ispirato ai disegni originali: conifere, acido, bolle, fulmini, laser, trampolini, spuntoni, lava e motosega su guida blu. I due mostri forniti sono integrati come nemici animati.
 
 **Gioca online: https://laser-rush.onrender.com** — pubblicato su Render Free, regione Francoforte, con HTTPS e WebSocket sicuri. Repository privato: https://github.com/MickSlash/laser-rush.
 
@@ -49,7 +49,7 @@ Per guardare una gara senza correre, seleziona **Entra come spettatore** prima d
 - Il round successivo parte automaticamente dopo nove secondi. Il creatore può anticiparlo.
 - Nella finale vince il primo al traguardo. Se nessuno arriva, non c'è vincitore.
 - Ogni morte causa taglio, fusione o un'altra animazione stilizzata, poi respawn all'inizio del round. Il tempo continua a scorrere.
-- I bot hanno gli stessi movimenti e collisioni degli umani. I bot facili esitano e possono sbagliare un salto; imparano dopo una morte. Gli esperti sono più precisi. Non usano teletrasporti o invulnerabilità.
+- I bot hanno gli stessi movimenti e collisioni degli umani. I bot aspettano una finestra di salto davanti alle trappole mobili. Commettono errori di reazione deterministici diversi per percorso e tentativo, più frequenti in modalità facile e normale; anche gli esperti possono fallire. Dopo gli errori diventano più prudenti nello stesso round. Non usano teletrasporti o invulnerabilità.
 - Il podio mostra ordine e tempi di arrivo. Laser e fulmini lampeggiano durante il preavviso di attivazione.
 
 ## Rete locale e HTTPS
@@ -86,4 +86,13 @@ node --test
 
 I test coprono 500 percorsi, 1.500 gare complete con bot, collisioni, respawn, scatto, tolleranza dei salti, deadline, cinque round, spettatori, interpolazione e replay di comandi non confermati. L'integrazione usa client WebSocket reali per verificare autenticazione, autorizzazioni del creatore, bot, pronti, ingresso da spettatore, invio del percorso, input, riconnessione e passaggio del ruolo di creatore.
 
-I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica è disegnata via Canvas e non richiede download delle fotografie originali.
+I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggiungibili. La grafica usa Canvas e due sprite PNG con trasparenza. Le fotografie originali non vengono pubblicate. Vedi assets/README.md per provenienza e prompt degli sprite.
+
+## Mostri e trappole mobili
+
+- Laser rotanti in ogni round; velocità e raggio aumentano. La finale introduce due fasci incrociati per rotore. Il cerchio tratteggiato indica la zona di rotazione.
+- Dal secondo round i laser fissi sono accoppiati; nella finale diventano gruppi di tre a diverse altezze.
+- La motosega riprende la guida blu, i denti irregolari e la spirale del disegno: la lama gira e scorre avanti e indietro. Toccarla causa il taglio e il respawn iniziale.
+- Teschioragno: pattugliamento oscillante, zampe alternate, mandibola mobile e fluttuazione. Belva: pattugliamento con cambio direzione, passi, braccia, coda e respiro animati. Il contatto con il corpo è letale; i nemici vanno evitati con salto o trampolino.
+- Il movimento dei nemici e le collisioni usano lo stesso tempo e la stessa geometria su server e browser. Gli sprite sono animati per parti via Canvas, senza video o download di fotogrammi durante la partita.
+- Verifica aggiornamento: 14 test, inclusi 500 percorsi e 1.500 gare bot completate entro 180 secondi. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.

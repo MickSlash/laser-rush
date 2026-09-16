@@ -20,8 +20,17 @@ export function generate(seed, round) {
     y = Math.max(340, Math.min(460, y + (r() - .5) * 75));
     const p = { x: end + gap, y, w }; platforms.push(p);
     hazards.push({ type: (i + round) % 3 === 0 ? 'acid' : 'lava', x: end, y: 530, w: gap, h: 100 });
-    const type = ['spikes', 'laser', 'electric'][(i + round) % 3];
-    hazards.push({ type, x: p.x + 230, y: y - (type === 'laser' ? 33 : type === 'electric' ? 52 : 24), w: type === 'laser' ? 70 : type === 'electric' ? 28 : 40, h: type === 'laser' ? 6 : type === 'electric' ? 52 : 24, phase: r() * 6 });
+    const type = ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][i % 7];
+    const h = { type, x: p.x + 215, y: y - 33, w: 70, h: 6, phase: r() * 6 };
+    if (type === 'spikes') Object.assign(h, { y: y - 24, w: 40, h: 24 });
+    if (type === 'electric') Object.assign(h, { y: y - 52, w: 28, h: 52 });
+    if (type === 'rotor') Object.assign(h, { x: p.x + 255, y: y - 30, w: 0, h: 0, radius: 49 + round * 2, speed: .65 + round * .16, arms: round === 5 ? 2 : 1 });
+    if (type === 'saw') Object.assign(h, { x: p.x + 245, y: y - 24, w: 0, h: 0, radius: 24, range: 48, speed: 1.3 + round * .2 });
+    if (type === 'skull' || type === 'beast') Object.assign(h, { x: p.x + 215, y: y - 59, w: 43, h: 59, range: 24 + round * 2, speed: .8 + round * .12 });
+    hazards.push(h);
+    // Paired beams form one jumpable obstacle, with ample landing space afterwards.
+    if (type === 'laser' && round >= 2) hazards.push({ type: 'laser', x: h.x + 40, y: y - 57, w: 64, h: 6, phase: h.phase + .65 });
+    if (type === 'laser' && round === 5) hazards.push({ type: 'laser', x: h.x + 70, y: y - 20, w: 50, h: 6, phase: h.phase + 1.2 });
     if (i % 4 === 2) pads.push({ x: p.x + 140, y: y - 8, w: 40, h: 8 });
     end = p.x + w;
   }
@@ -41,6 +50,42 @@ export function active(h, t, round) {
 }
 export function warning(h, t, round) { return !active(h, t, round) && active(h, t + .35, round); }
 function overlaps(a, b) { return a.x + a.w > b.x && a.x < b.x + b.w && a.y + a.h > b.y && a.y < b.y + b.h; }
+// Geometry is shared by server, prediction and drawing; moving hazards never trust client positions.
+export function hazardPose(h, t) {
+  const phase = t * (h.speed || 1) + (h.phase || 0);
+  if (h.type === 'rotor') return { x: h.x, y: h.y, angle: phase };
+  if (h.type === 'saw') return { x: h.x + Math.sin(phase) * h.range, y: h.y, angle: t * 9 };
+  if (h.type === 'skull' || h.type === 'beast') return { x: h.x + Math.sin(phase) * h.range, y: h.y - (h.type === 'skull' ? (1 + Math.sin(phase * 2)) * 3 : 0), facing: Math.cos(phase) >= 0 ? 1 : -1, stride: phase * 6 };
+  return h;
+}
+export function hazardBounds(h) {
+  const extent = h.type === 'rotor' ? h.radius : h.type === 'saw' ? h.radius + h.range : h.range || 0;
+  return { x: h.x - extent, y: h.y - (h.radius || 0), w: h.w + extent * 2, h: h.h + (h.radius || 0) * 2 };
+}
+function segmentBox(ax, ay, bx, by, box) {
+  let lo = 0, hi = 1;
+  for (const [a, d, min, max] of [[ax, bx - ax, box.x - 3, box.x + box.w + 3], [ay, by - ay, box.y - 3, box.y + box.h + 3]]) {
+    if (Math.abs(d) < 1e-9) { if (a < min || a > max) return false; }
+    else { const s = (min - a) / d, e = (max - a) / d; lo = Math.max(lo, Math.min(s, e)); hi = Math.min(hi, Math.max(s, e)); if (lo > hi) return false; }
+  }
+  return true;
+}
+export function hitsHazard(p, h, t, round) {
+  if (!active(h, t, round)) return false;
+  const q = hazardPose(h, t);
+  if (h.type === 'rotor') {
+    for (let arm = 0; arm < h.arms; arm++) {
+      const a = q.angle + arm * Math.PI / 2, dx = Math.cos(a) * h.radius, dy = Math.sin(a) * h.radius;
+      if (segmentBox(q.x - dx, q.y - dy, q.x + dx, q.y + dy, p)) return true;
+    }
+    return false;
+  }
+  if (h.type === 'saw') {
+    const dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
+    return dx * dx + dy * dy < h.radius ** 2;
+  }
+  return overlaps(p, { ...h, x: q.x, y: q.y });
+}
 export function step(p, level, dt, time) {
   if (p.eliminated || p.spectator || p.finish !== null) return;
   if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) reset(p); return; }
@@ -62,27 +107,47 @@ export function step(p, level, dt, time) {
   }
   for (const pad of level.pads) if (p.ground && overlaps(p, { ...pad, y: pad.y - 1, h: 12 })) { p.vy = -760; p.ground = false; p.coyote = 0; }
   let death = null;
-  for (const h of level.hazards) if (active(h, time, level.round) && overlaps(p, h)) { death = h.type; break; }
+  for (const h of level.hazards) if (hitsHazard(p, h, time, level.round)) { death = h.type; break; }
   if (p.y > 650) death = 'fall';
   if (death) { p.deaths++; p.dead = .85; p.deathType = death; p.vx = 0; p.dashTime = 0; return; }
   if (p.x >= level.finish) p.finish = time;
 }
-// Bots inspect nearby geometry and use the same physics and death rules as humans.
+const botPlans = new WeakMap(), botAttempts = new WeakMap();
+// A short jump preview lets bots wait for moving obstacles. Decisions are cached, not run every tick.
+function safeJump(p, level, time) {
+  const copy = { ...p, input: { right: true, jump: true } };
+  const nearby = { ...level, hazards: level.hazards.filter(h => { const b = hazardBounds(h); return b.x + b.w > p.x - 20 && b.x < p.x + 300; }) };
+  for (let i = 1; i <= 52; i++) {
+    step(copy, nearby, DT, time + i * DT); copy.input.jump = false;
+    if (copy.dead) return false;
+  }
+  return true;
+}
 export function botInput(p, level, time) {
   if (p.dead || p.finish !== null || p.eliminated) return {};
   const platform = level.platforms.find(b => p.x + p.w > b.x && p.x < b.x + b.w && Math.abs(p.y + p.h - b.y) < 4);
   const result = { right: true, jump: false };
   if (!p.ground || !platform) return result;
-  const hazard = level.hazards.find(h => !['lava', 'acid'].includes(h.type) && h.x >= p.x + p.w - 5 && h.x < platform.x + platform.w);
+  const hazard = level.hazards.find(h => { const b = hazardBounds(h); return !['lava', 'acid'].includes(h.type) && h.x + h.w > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
   const edge = platform.x + platform.w - (p.x + p.w);
-  const distance = hazard ? hazard.x - (p.x + p.w) : Infinity;
-  let threshold = p.difficulty === 'easy' ? 39 : p.difficulty === 'hard' ? 58 : 49;
+  const distance = hazard ? hazardBounds(hazard).x - (p.x + p.w) : Infinity;
+  let threshold = hazard?.type === 'rotor' ? 43 : 60;
   const platformIndex = level.platforms.indexOf(platform);
-  // Novices occasionally mistime a jump, then learn from their first death.
-  const noviceMistake = p.difficulty === 'easy' && p.deaths < 1;
-  const normalMistake = p.difficulty === 'normal' && level.round >= 3 && (p.botIndex || 0) % 2 === 1 && p.deaths < 1;
-  if ((noviceMistake || normalMistake) && platformIndex === 2 + (p.botIndex || 0) % 3) threshold = 8;
-  if (distance < threshold || edge < 20) result.jump = true;
+  // Deterministic reaction errors vary by runner, seed and attempt, then diminish after failures.
+  let attempts = botAttempts.get(p);
+  if (!attempts || attempts.level !== level) { attempts = { level, initialDeaths: p.deaths }; botAttempts.set(p, attempts); }
+  const roundDeaths = p.deaths - attempts.initialDeaths;
+  const errorBudget = p.difficulty === 'easy' ? 3 : p.difficulty === 'hard' ? ((level.seed + (p.botIndex || 0)) % 5 === 0 ? 1 : 0) : 2;
+  const mistake = roundDeaths < errorBudget && platformIndex === 1 + ((p.botIndex || 0) + level.seed + roundDeaths) % 3;
+  if (mistake) threshold = -25;
+  if (distance < threshold) {
+    let plan = botPlans.get(p);
+    if (!plan || time >= plan.until || plan.hazard !== hazard || plan.deaths !== p.deaths) {
+      plan = { until: time + .12, hazard, deaths: p.deaths, jump: mistake || safeJump(p, level, time) }; botPlans.set(p, plan);
+    }
+    result.jump = plan.jump; result.right = plan.jump;
+  }
+  if (edge < 20) result.jump = true;
   // Less experienced runners hesitate only on safe ground; movement speed is identical.
   const hesitation = p.difficulty === 'easy' ? .8 : p.difficulty === 'normal' ? .25 : 0;
   const cycle = (time + (p.botIndex || 0) * .61) % 5;

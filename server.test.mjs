@@ -24,6 +24,15 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     } };
   }
   try {
+    for (const path of ['/assets/skull.png', '/assets/beast.png']) {
+      const response = await fetch(base + path);
+      assert.equal(response.status, 200); assert.equal(response.headers.get('content-type'), 'image/png');
+      const png = Buffer.from(await response.arrayBuffer());
+      assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+      assert.equal(png[25], 6, 'gli sprite devono avere un canale alpha');
+    }
+    assert.equal((await fetch(base + '/enemies.mjs')).status, 200);
+    assert.equal((await fetch(base + '/assets/README.md')).status, 404);
     const a = (await request('join', { name: 'Host' })).body;
     const b = (await request('join', { name: 'Ospite', code: a.room.code })).body;
     assert.notEqual(a.id, a.token);

@@ -1,0 +1,76 @@
+import { hazardPose } from './game.mjs';
+
+const sprites = Object.fromEntries(['skull', 'beast'].map(type => {
+  const img = new Image(); img.src = '/assets/' + type + '.png'; return [type, img];
+}));
+
+// Animate regions of the original cutouts: no frame downloads or per-frame allocations.
+function piece(ctx, img, box, dx = 0, dy = 0, angle = 0, pivot = [.5, .5]) {
+  const [x, y, w, h] = box;
+  ctx.save(); ctx.translate(x + w * pivot[0] + dx, y + h * pivot[1] + dy); ctx.rotate(angle);
+  ctx.drawImage(img, x * img.width, y * img.height, w * img.width, h * img.height, -w * pivot[0], -h * pivot[1], w, h); ctx.restore();
+}
+export function drawMovingHazard(ctx, h, time) {
+  const q = hazardPose(h, time);
+  ctx.save();
+  if (h.type === 'rotor') {
+    // A faint full sweep shows the danger envelope even when the beam is vertical.
+    ctx.strokeStyle = '#ff9d8640'; ctx.lineWidth = 1; ctx.setLineDash([3, 6]);
+    ctx.beginPath(); ctx.arc(q.x, q.y, h.radius, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.translate(q.x, q.y); ctx.rotate(q.angle);
+    for (let i = 0; i < h.arms; i++) {
+      ctx.save(); ctx.rotate(i * Math.PI / 2); ctx.shadowColor = '#ff503e'; ctx.shadowBlur = 15;
+      ctx.fillStyle = '#ff6657'; ctx.fillRect(-h.radius, -3, h.radius * 2, 6);
+      ctx.fillStyle = '#ffeaca'; ctx.fillRect(-h.radius, -1, h.radius * 2, 2); ctx.restore();
+    }
+    ctx.fillStyle = '#293631'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffab7a'; ctx.lineWidth = 2; ctx.stroke();
+  } else if (h.type === 'saw') {
+    // Blue ink, uneven hand-drawn rail, asymmetrical teeth and spiral from the user's sketch.
+    ctx.strokeStyle = '#527cdc'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    const start = h.x - h.range - 78, end = h.x + h.range;
+    ctx.beginPath(); ctx.moveTo(start, h.y + 2); ctx.lineTo(start + 38, h.y - 1); ctx.lineTo(end, h.y); ctx.stroke();
+    ctx.globalAlpha = .6; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(start + 4, h.y + 5); ctx.lineTo(end, h.y - 2); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.translate(q.x, q.y); ctx.rotate(q.angle); ctx.fillStyle = '#d9e1d5'; ctx.strokeStyle = '#244d91'; ctx.lineWidth = 2;
+    const teeth = [1, .92, 1.04, .9, 1, .95, 1.03, .89, 1.01];
+    ctx.beginPath();
+    for (let i = 0; i < teeth.length; i++) {
+      const a = i / teeth.length * Math.PI * 2, radius = h.radius * teeth[i];
+      ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15);
+      ctx.lineTo(Math.cos(a + .25) * radius, Math.sin(a + .25) * radius);
+      ctx.lineTo(Math.cos(a + .52) * 15, Math.sin(a + .52) * 15);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 14, 13, .2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    for (let a = 0; a < 11; a += .18) { const r = 1 + a * .75; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.stroke();
+  } else if (sprites[h.type]) {
+    const img = sprites[h.type];
+    // Art includes decorative limbs; the solid torso is the contact area.
+    const skull = h.type === 'skull', w = skull ? 83 : 88, height = skull ? 90 : 86;
+    ctx.fillStyle = '#101c2470'; ctx.beginPath(); ctx.ellipse(q.x + h.w / 2, h.y + h.h + 2, 28, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(q.x + h.w / 2, q.y + h.h); ctx.scale(q.facing * w, height); ctx.translate(-.5, -1);
+    ctx.imageSmoothingEnabled = false;
+    if (img.complete && img.naturalWidth) {
+      const s = Math.sin(q.stride);
+      if (skull) {
+        piece(ctx, img, [0, 0, .25, 1], 0, s * .014, s * .035, [1, .55]);
+        piece(ctx, img, [.75, 0, .25, 1], 0, -s * .014, -s * .035, [0, .55]);
+        piece(ctx, img, [.25, 0, .5, .73]);
+        piece(ctx, img, [.25, .73, .5, .27], 0, (1 + Math.sin(q.stride * .65)) * .02);
+      } else {
+        piece(ctx, img, [0, 0, .35, .6], 0, 0, s * .045, [1, .4]);
+        piece(ctx, img, [.65, 0, .35, .6], 0, 0, -s * .045, [0, .4]);
+        piece(ctx, img, [.35, 0, .3, .6], 0, Math.abs(s) * -.009);
+        piece(ctx, img, [0, .6, .36, .4], 0, s * .025, s * .05, [1, 0]);
+        piece(ctx, img, [.36, .6, .14, .4], 0, Math.max(0, s) * -.025, s * .07, [.5, 0]);
+        piece(ctx, img, [.5, .6, .5, .4], 0, Math.max(0, -s) * -.025, -s * .04, [.2, 0]);
+      }
+    } else {
+      // Keep the contact area visible if an asset is still loading or cannot be downloaded.
+      ctx.fillStyle = '#8b6654'; ctx.fillRect(.26, .32, .48, .68);
+      ctx.fillStyle = '#ffe7a2'; ctx.fillRect(.34, .43, .1, .08); ctx.fillRect(.56, .43, .1, .08);
+    }
+  }
+  ctx.restore();
+}

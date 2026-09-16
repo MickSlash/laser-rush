@@ -115,11 +115,11 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs' };
+    const files = { '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));
-    res.writeHead(200, { 'Content-Type': file.endsWith('.html') ? 'text/html; charset=utf-8' : file.endsWith('.css') ? 'text/css' : 'text/javascript', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); res.end(data);
+    res.writeHead(200, { 'Content-Type': file.endsWith('.png') ? 'image/png' : file.endsWith('.html') ? 'text/html; charset=utf-8' : file.endsWith('.css') ? 'text/css' : 'text/javascript', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); res.end(data);
   } catch { if (!res.headersSent) send(res, { error: 'Richiesta non valida' }, 400); else res.end(); }
 });
 

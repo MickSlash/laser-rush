@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, player, step, advance, active, warning, botInput, DT } from './game.mjs';
+import { generate, player, step, advance, active, warning, botInput, hazardPose, hazardBounds, hitsHazard, DT } from './game.mjs';
 import { reconcile, interpolate } from './netcode.mjs';
 
 test('500 percorsi riproducibili con salti raggiungibili', () => {
@@ -32,8 +32,43 @@ test('1500 gare bot: completamento reale con collisioni e difficoltà diverse', 
   }
   assert.ok(totals.easy.time > totals.normal.time);
   assert.ok(totals.normal.time > totals.hard.time);
-  assert.ok(totals.easy.deaths > 0);
-  assert.equal(totals.hard.deaths, 0);
+  assert.ok(totals.easy.deaths > totals.normal.deaths);
+  assert.ok(totals.normal.deaths > totals.hard.deaths);
+  assert.ok(totals.hard.deaths > 0, 'anche gli esperti possono sbagliare');
+});
+test('laser rotanti: collisione sul fascio, spazio libero agli angoli e croce finale', () => {
+  const h = { type: 'rotor', x: 100, y: 100, w: 0, h: 0, radius: 60, speed: 1, phase: 0, arms: 1 };
+  const p = { x: 145, y: 94, w: 10, h: 10 };
+  assert.ok(hitsHazard(p, h, 0, 1));
+  assert.ok(!hitsHazard(p, h, Math.PI / 2, 1));
+  assert.ok(!hitsHazard({ x: 140, y: 140, w: 10, h: 10 }, h, 0, 1));
+  assert.ok(hitsHazard(p, { ...h, arms: 2 }, Math.PI / 2, 5));
+});
+test('motosega e mostri pattugliano entro i limiti, collisioni e respawn condivisi', () => {
+  for (const type of ['saw', 'skull', 'beast', 'rotor']) {
+    const h = generate(7, 5).hazards.find(h => h.type === type), b = hazardBounds(h);
+    for (let t = 0; t < 12; t += .1) {
+      const q = hazardPose(h, t); assert.ok(q.x >= b.x && q.x <= b.x + b.w);
+    }
+    assert.notDeepEqual(hazardPose(h, 0), hazardPose(h, 1));
+    const q = hazardPose(h, 0), p = player('a', 'A', 0); p.x = q.x; p.y = q.y;
+    const level = { round: 5, platforms: [], pads: [], hazards: [h], finish: 20000 };
+    step(p, level, DT, 0); assert.equal(p.deathType, type); assert.equal(p.deaths, 1);
+    for (let i = 0; i < 52; i++) step(p, level, DT, 0);
+    assert.equal(p.x, 70);
+  }
+  const saw = { type: 'saw', x: 100, y: 100, radius: 24, range: 40, phase: 0, speed: 1 };
+  assert.ok(!hitsHazard({ x: 120, y: 120, w: 5, h: 5 }, saw, 0, 1), 'gli angoli esterni al disco sono sicuri');
+});
+test('difficoltà crescente: più fasci e rotazione più rapida, finale con laser incrociati', () => {
+  let previous = 0;
+  for (let r = 1; r <= 5; r++) {
+    const level = generate(9, r), rotors = level.hazards.filter(h => h.type === 'rotor');
+    const beams = level.hazards.filter(h => h.type === 'laser').length + rotors.reduce((n, h) => n + h.arms, 0);
+    assert.ok(beams >= previous); previous = beams;
+    assert.equal(rotors[0].arms, r === 5 ? 2 : 1);
+    if (r > 1) assert.ok(rotors[0].speed > generate(9, r - 1).hazards.find(h => h.type === 'rotor').speed);
+  }
 });
 test('tutte le trappole causano morte e respawn iniziale', () => {
   for (const type of ['laser', 'lava', 'acid', 'spikes', 'electric']) {
