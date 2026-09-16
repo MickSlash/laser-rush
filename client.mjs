@@ -130,7 +130,15 @@ function cycleFollow(direction) {
 }
 function updateHud() {
   $('#leave').hidden = !room;
-  if (!room) { $('#players').innerHTML = '<div class="empty">Crea una stanza e aggiungi bot o amici.</div>'; $('#playerCount').textContent = '0 / 8 RUNNER'; $('#spectator').hidden = true; $('#connection').textContent = 'PRONTO A PARTIRE'; return; }
+  if (!room) {
+    $('#players').innerHTML = '<div class="empty">Crea una stanza e aggiungi bot o amici.</div>';
+    $('#playerCount').textContent = '0 / 8 RUNNER'; $('#spectator').hidden = true; $('#connection').textContent = 'PRONTO A PARTIRE';
+    $('#roundTitle').textContent = THEMES[0].name; $('#worldLabel').textContent = 'FORESTA / ROUND 01';
+    $('#seed').textContent = 'PERCORSO PROCEDURALE'; $('#timer').textContent = '03:00'; $('.timer').classList.remove('urgent');
+    $('#respawns').textContent = 'Ogni errore è un nuovo inizio';
+    if (hudSignature !== 'home') { hudSignature = 'home'; $('#rounds').innerHTML = '<b class="active">1</b><b>2</b><b>3</b><b>4</b><b>♛</b>'; }
+    return;
+  }
   const p = me(), theme = THEMES[room.round - 1];
   $('#connection').textContent = socket?.readyState === WebSocket.OPEN ? `STANZA ${room.code} · ${ping} MS` : 'RICONNESSIONE…';
   $('#roundTitle').textContent = theme.name;

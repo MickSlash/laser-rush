@@ -2,6 +2,8 @@
 
 Platform multiplayer browser per otto partecipanti (umani, bot e spettatori), ispirato ai disegni originali: conifere, acido, bolle, fulmini, laser, trampolini, spuntoni e lava.
 
+**Gioca online: https://laser-rush.onrender.com** — pubblicato su Render Free, regione Francoforte, con HTTPS e WebSocket sicuri. Repository privato: https://github.com/MickSlash/laser-rush.
+
 ## Gioca
 
 Richiede Node.js 22 o superiore. Su Windows puoi aprire **AVVIA_GIOCO.cmd**, che installa la dipendenza WebSocket `ws` dal registro npm se manca e poi avvia il server.
@@ -62,7 +64,7 @@ Per Internet è incluso **render.yaml** per un Web Service Render gratuito a Fra
 - Health check: `/health`.
 - Il server usa `PORT` assegnata dall'host. Il browser usa automaticamente WSS quando la pagina è HTTPS.
 
-La configurazione è pronta, ma la presenza di questi file non significa che il gioco sia già pubblicato. HTTPS viene gestito dall'host. Usa una sola istanza: le stanze sono in memoria e un riavvio le cancella. Un hosting gratuito può sospendersi o riavviarsi; non garantisce partite ininterrotte.
+La prima pubblicazione è stata completata il 16 settembre 2026. HTTPS viene gestito dall'host. Usa una sola istanza: le stanze sono in memoria e un riavvio le cancella. Un hosting gratuito può sospendersi o riavviarsi; non garantisce partite ininterrotte. Dopo un periodo di inattività la prima apertura può richiedere circa un minuto.
 
 ## Fluidità e sessioni
 
