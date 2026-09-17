@@ -1,4 +1,5 @@
 import { tickShove, resolveShoves, botShove } from './shove.mjs';
+import { addMischief, platformSolid, hitsSabotage, updateMischief, walkPlatform } from './mischief.mjs';
 import { CREATURES, ROUND_CREATURES, isCreature, tickCreature, creatureHitbox, projectileLife, projectilePose } from './bestiary.mjs';
 export const ROUND_SECONDS = 180;
 export const DT = 1 / 60;
@@ -41,14 +42,14 @@ export function generate(seed, round) {
   }
   platforms.push({ x: end + 75, y, w: 420 });
   hazards.push({ type: 'lava', x: end, y: 530, w: 75, h: 100 });
-  return { platforms, hazards, pads, finish: end + 380, width: end + 570, round, seed };
+  return addMischief({ platforms, hazards, pads, finish: end + 380, width: end + 570, round, seed });
 }
 export function player(id, name, index) {
   const p = { id, name, color: COLORS[index % 8], w: 24, h: 34, deaths: 0, deathType: '', eliminated: false, score: 0, bot: false, spectator: false, ready: false, ack: 0 };
   reset(p); return p;
 }
 export function reset(p, freshRound = false) {
-  Object.assign(p,{shoveCooldown:freshRound?0:(p.shoveCooldown||0),shoveTime:0,shoveHeld:false,shoveResolved:true,shoveFacing:1,knockX:0,knockLock:0,pushShield:1.2,hitFlash:0});
+  Object.assign(p,{shoveCooldown:freshRound?0:(p.shoveCooldown||0),shoveTime:0,shoveHeld:false,shoveResolved:true,shoveFacing:1,charging:false,chargeTime:0,chargeHeld:false,shovePower:0,knockX:0,knockLock:0,pushShield:1.2,hitFlash:0});
   Object.assign(p, { x: 70, y: 390, vx: 0, vy: 0, ground: false, coyote: 0, jumpBuffer: 0, jumpHeld: false, dashHeld: false, dashTime: 0, dashCooldown: 0, facing: 1, dead: 0, finish: null, input: {} });
 }
 export function active(h, t, round) {
@@ -155,15 +156,17 @@ export function step(p, level, dt, time) {
   const direction = p.knockLock>0 ? 0 : (p.input.right ? 1 : 0) - (p.input.left ? 1 : 0);
   if (direction) p.facing = direction;
   p.dashCooldown = Math.max(0, p.dashCooldown - dt); p.dashTime = Math.max(0, p.dashTime - dt);
-  if (dash && !p.dashHeld && p.dashCooldown <= 0 && p.knockLock<=0) { p.dashTime = .16; p.dashCooldown = 2.2; }
-  p.dashHeld = dash; p.vx = (p.dashTime > 0 ? p.facing * 530 : direction * 290) + p.knockX;
+  if (dash && !p.dashHeld && p.dashCooldown <= 0 && p.knockLock<=0 && !p.charging) { p.dashTime = .16; p.dashCooldown = 2.2; }
+  if(p.charging)p.dashTime=0;
+  p.dashHeld = dash; p.vx = (p.dashTime > 0 ? p.facing * 530 : direction * 290*(p.charging?.55:1)) + p.knockX;
   const oldBottom = p.y + p.h; p.x = Math.max(0, p.x + p.vx * dt);
   p.vy = Math.min(850, p.vy + 1550 * dt); p.y += p.vy * dt; p.ground = false;
   for (const b of level.platforms) {
+    if(!platformSolid(b,level,time))continue;
     if (p.x + p.w > b.x && p.x < b.x + b.w && oldBottom <= b.y + 2 && p.y + p.h >= b.y && p.vy >= 0) { p.y = b.y - p.h; p.vy = 0; p.ground = true; }
   }
   for (const pad of level.pads) if (p.ground && overlaps(p, { ...pad, y: pad.y - 1, h: 12 })) { p.vy = -760; p.ground = false; p.coyote = 0; }
-  let death = null;
+  let death = hitsSabotage(p,level,time)?'sabotage':null;
   for (const h of level.hazards) if (hitsHazard(p, h, time, level.round, level)) { death = h.type; break; }
   for (const b of level.fireballs || []) {
     const q = fireballPose(b, time), dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
@@ -191,14 +194,15 @@ function safeJump(p, level, time) {
 }
 export function botInput(p, level, time) {
   if (p.dead || p.finish !== null || p.eliminated) return {};
-  const platform = level.platforms.find(b => p.x + p.w > b.x && p.x < b.x + b.w && Math.abs(p.y + p.h - b.y) < 4);
+  const platform = walkPlatform(level,p,time);
   const result = { right: true, jump: false };
   if (!p.ground || !platform) return result;
-  const hazard = level.hazards.find(h => { const b = hazardBounds(h, level); return !['lava', 'acid'].includes(h.type) && (level.actors && (['beast', 'skull'].includes(h.type)||isCreature(h.type)) ? b.x + b.w : h.x + h.w) > p.x + 3 && b.x < platform.x + platform.w && b.x >= platform.x; });
+  const obstacles=[...level.hazards,...(level.mischief?.switches||[]).filter(s=>s.activeAt!==null&&time+.5>=s.activeAt&&time<s.offAt).map(s=>({...s.beam,type:'laser'}))];
+  const hazard = obstacles.find(h => { const b = hazardBounds(h, level); return !['lava', 'acid'].includes(h.type) && !(h.type==='laser'&&h.x+h.w<=p.x+p.w&&h.y+h.h<p.y) && (level.actors && (['beast', 'skull'].includes(h.type)||isCreature(h.type)) ? b.x + b.w : h.x + h.w) > p.x + 3 && b.x < platform.x + platform.w && b.x >= (platform.sourceX??platform.x); });
   const edge = platform.x + platform.w - (p.x + p.w);
   const distance = hazard ? hazardBounds(hazard, level).x - (p.x + p.w) : Infinity;
   let threshold = hazard?.type === 'rotor' ? 43 : 60;
-  const platformIndex = level.platforms.indexOf(platform);
+  const platformIndex = platform.sourceIndex??level.platforms.findIndex(b=>b.x===platform.x);
   // Deterministic reaction errors vary by runner, seed and attempt, then diminish after failures.
   let attempts = botAttempts.get(p);
   if (!attempts || attempts.level !== level) { attempts = { level, initialDeaths: p.deaths }; botAttempts.set(p, attempts); }
@@ -218,11 +222,13 @@ export function botInput(p, level, time) {
     result.jump = plan.jump; result.right = plan.jump;
   }
   if (edge < 20) result.jump = true;
+  if((level.mischief?.crumbles||[]).some(c=>c.fallAt!==null&&time>=c.fallAt-.35&&time<c.restoreAt&&c.x-p.x-p.w<45&&c.x+c.w>p.x&&Math.abs(c.y-p.y-p.h)<4))result.jump=true;
   if (!mistake && (level.fireballs || []).some(b => { const q = fireballPose(b, time); return Math.abs(q.x - (p.x + 12)) < 110 && Math.abs(q.y - (p.y + 20)) < 30 && (q.x - p.x) * b.vx < 0; })) result.jump = true;
   // Less experienced runners hesitate only on safe ground; movement speed is identical.
   const hesitation = p.difficulty === 'easy' ? .8 : p.difficulty === 'normal' ? .25 : 0;
   const cycle = (time + (p.botIndex || 0) * .61) % 5;
-  if (cycle < hesitation && edge > 55 && distance > 90) result.right = false;
+  const fragile=(level.mischief?.crumbles||[]).some(c=>c.x<p.x+p.w+20&&c.x+c.w>p.x&&Math.abs(c.y-p.y-p.h)<4);
+  if (cycle < hesitation && edge > 55 && distance > 90 && !fragile) result.right = false;
   return result;
 }
 export function advance(room, now) {
@@ -234,7 +240,7 @@ export function advance(room, now) {
     if (p.bot) p.input = {...botInput(p, room.level, elapsed),shove:botShove(p,room.players,elapsed)};
     step(p, room.level, DT, elapsed);
   }
-  if(elapsed<ROUND_SECONDS)resolveShoves(room.players);
+  if(elapsed<ROUND_SECONDS){resolveShoves(room.players);updateMischief(room.level,room.players,elapsed);}
   const racers = room.players.filter(p => !p.eliminated && !p.spectator);
   if ((room.round === 5 && racers.some(p => p.finish !== null)) || elapsed >= ROUND_SECONDS || racers.every(p => p.finish !== null)) {
     const finishers = racers.filter(p => p.finish !== null).sort((a, b) => a.finish - b.finish);

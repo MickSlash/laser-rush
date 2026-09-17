@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, player, step, advance, active, warning, botInput, hazardPose, hazardBounds, hitsHazard, updateEnemies, fireballPose, DT } from './game.mjs';
 import { reconcile, interpolate } from './netcode.mjs';
+import {updateMischief} from './mischief.mjs';
 
 test('500 percorsi riproducibili con salti raggiungibili', () => {
   for (let seed = 0; seed < 100; seed++) for (let r = 1; r <= 5; r++) {
@@ -24,7 +25,7 @@ test('1500 gare bot con nemici attivi: completamento, errori e difficoltà diver
       p.difficulty = difficulty; p.botIndex = seed % 7;
       for (let i = 0; i < 10800 && p.finish === null; i++) {
         updateEnemies(l, [p], DT, i * DT);
-        p.input = botInput(p, l, i * DT); step(p, l, DT, i * DT);
+        p.input = botInput(p, l, i * DT); step(p, l, DT, i * DT);updateMischief(l,[p],i*DT);
       }
       if (p.finish !== null) { assert.ok(p.x >= l.finish); finishers++; }
       time += p.finish ?? 180; deaths += p.deaths;

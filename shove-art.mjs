@@ -1,10 +1,17 @@
-import { SHOVE_DURATION, SHOVE_REACH } from './shove.mjs';
+import { SHOVE_DURATION, shoveReach } from './shove.mjs';
 // Two long arms and three rounded fingers, traced from IMG_2717.jpg.
 // Canvas-native art keeps the hands in the runner's exact color at every frame.
 export function drawShove(c,p){
-  if(p.dead||!(p.shoveTime>0))return;
+  if(p.dead)return;
+  if(p.charging){
+    c.save();c.translate(p.x+p.w/2,p.y+16);c.strokeStyle=p.color;c.fillStyle=p.color;c.lineWidth=3;
+    for(const y of [-5,7]){const x=p.facing*(-8-(p.chargeTime||0)*7);c.beginPath();c.moveTo(0,y);c.lineTo(x,y);c.stroke();c.strokeRect(x-4,y-4,8,8);}
+    c.globalAlpha=.3;c.fillRect(-18,-45,36,4);c.globalAlpha=1;c.fillRect(-18,-45,36*(p.chargeTime||0),4);c.restore();return;
+  }
+  if(!(p.shoveTime>0))return;
+  const reach=shoveReach(p);
   const elapsed=SHOVE_DURATION-p.shoveTime;
-  const extension=elapsed<.12?7-4*elapsed/.12:elapsed<.21?3+(SHOVE_REACH-3)*Math.sin((elapsed-.12)/.09*Math.PI/2):SHOVE_REACH*Math.max(0,1-(elapsed-.21)/.21);
+  const extension=elapsed<.12?7-4*elapsed/.12:elapsed<.21?3+(reach-3)*Math.sin((elapsed-.12)/.09*Math.PI/2):reach*Math.max(0,1-(elapsed-.21)/.21);
   c.save();c.translate(p.x+p.w/2,p.y+10);c.scale(p.shoveFacing||p.facing,1);
   c.strokeStyle=p.color;c.fillStyle=p.color;c.lineCap='round';c.lineJoin='round';
   for(let i=0;i<2;i++){

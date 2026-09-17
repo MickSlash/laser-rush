@@ -11,9 +11,26 @@ test('spinta: preparazione, singolo impatto, rinculo e cooldown di sette secondi
   tick(ps,l,7);assert.equal(b.shoveHits,undefined);assert.equal(b.knockX,0);
   tick(ps,l,7);assert.equal(b.shoveHits,1);assert.ok(b.knockX>500);assert.ok(b.vy<0);assert.equal(a.shoveLanded,1);
   const before=b.x;tick(ps,l,40);assert.ok(b.x>before+65);assert.equal(b.shoveHits,1);assert.ok(a.shoveCooldown>6-0.1);
-  // Holding F cannot repeat automatically, even after seven seconds.
+  // A held quick-shove input cannot repeat automatically, even after seven seconds.
   tick(ps,l,440);assert.equal(a.shoveTime,0);assert.equal(a.shoveCooldown,0);
   a.input.shove=false;tick(ps,l);a.input.shove=true;tick(ps,l);assert.equal(a.shoveCooldown,SHOVE_COOLDOWN);
+});
+test('carica: rallentamento, rilascio, potenza massima e nessuna ripetizione mantenendo premuto',()=>{
+  const ps=pair(),[a,b]=ps,l=flat();a.input={charge:true,right:true,dash:true};step(a,l,DT,0);
+  assert.equal(a.charging,true);assert.equal(a.shoveCooldown,0);assert.equal(a.vx,290*.55);assert.equal(a.dashTime,0);
+  a.input={charge:true};tick(ps,l,29);assert.ok(a.chargeTime>.49&&a.chargeTime<.51);
+  a.input={};tick(ps,l);assert.equal(a.charging,false);assert.equal(a.shoveCooldown,7);assert.ok(a.shovePower>.49);
+  tick(ps,l,13);assert.equal(b.shoveHits,1);assert.ok(b.knockX>650);
+  const [c,d]=pair();c.input={charge:true};tick([c,d],l,60);assert.equal(c.shovePower,1);assert.equal(c.charging,false);assert.equal(c.shoveCooldown,7);
+  tick([c,d],l,500);assert.equal(c.shoveCooldown,0);assert.equal(c.charging,false);assert.equal(c.shoveTime,0);
+});
+test('carica annullata da chat, colpo o morte; predizione riproducibile',()=>{
+  const [a,b]=pair(),l=flat();a.input={charge:true};tick([a,b],l,20);
+  a.input={cancelCharge:true};tick([a,b],l);assert.equal(a.charging,false);assert.equal(a.shoveCooldown,0);
+  a.input={charge:true};tick([a,b],l,20);a.knockLock=.2;tick([a,b],l);assert.equal(a.charging,false);
+  reset(a,true);const commands=Array.from({length:31},(_,i)=>({seq:i+1,input:{charge:i<30}}));
+  const result=reconcile(a,commands,l,0);assert.ok(result.player.shovePower>.49);assert.equal(result.player.shoveCooldown,7);assert.equal(a.charging,false);
+  a.charging=true;a.chargeTime=.6;a.dead=.01;step(a,l,DT,0);assert.equal(a.charging,false);assert.equal(a.chargeTime,0);
 });
 test('solo il più vicino davanti, portata e altezza limitate, direzione bloccata',()=>{
   const [a,b]=pair(),c=player('c','C',2);c.x=275;c.y=406;c.pushShield=0;

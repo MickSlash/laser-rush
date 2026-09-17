@@ -66,7 +66,8 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const running = await ca.wait(m => m.state?.phase === 'race');
     assert.ok(running.state.actors.some(a => a.type === 'beast'));
     assert.ok(running.state.actors.some(a=>isCreature(a.type)));
-    for(const module of ['bestiary','creature-art','bestiary-ui','shove','shove-art','chat-ui']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
+    for(const module of ['bestiary','creature-art','bestiary-ui','shove','shove-art','chat-ui','mischief','mischief-art']) assert.equal((await fetch(base+'/'+module+'.mjs')).status,200);
+    assert.ok(running.state.mischief.crumbles.length>=3);assert.ok(running.state.mischief.switches.length>=2);
     assert.ok(running.state.actors.some(a => a.type === 'skull'));
     assert.ok(Array.isArray(running.state.fireballs));
     assert.ok(!Object.hasOwn(running.state, 'level'), 'i nemici mobili viaggiano senza reinviare il percorso');
@@ -84,6 +85,13 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     const attacker=shoved.state.players.find(p=>p.id===a.id),victim=shoved.state.players.find(p=>p.id===b.id);
     assert.ok(attacker.shoveCooldown>6 && attacker.shoveCooldown<=7);assert.ok(victim.knockX<0&&victim.knockX>=-620);
     assert.equal(victim.shovedBy,a.id);
+    await cb.wait(m=>m.state?.players.some(p=>p.id===b.id&&p.shoveHits===1&&p.knockLock===0));
+    let chargeSeq=0;const chargeTimer=setInterval(()=>cb.ws.send(JSON.stringify({type:'input',seq:++chargeSeq,charge:true,shovePower:99})),17);
+    let charged;try{charged=await cb.wait(m=>m.state?.players.some(p=>p.id===b.id&&p.chargeTime>=.45));}finally{clearInterval(chargeTimer);}
+    assert.ok(charged.state.players.find(p=>p.id===b.id).chargeTime<.7);
+    cb.ws.send(JSON.stringify({type:'input',seq:++chargeSeq,charge:false,shovePower:99}));
+    const released=await cb.wait(m=>m.state?.players.some(p=>p.id===b.id&&p.shoveCooldown>6&&p.shovePower>.4));
+    const chargePlayer=released.state.players.find(p=>p.id===b.id);assert.ok(chargePlayer.shovePower<.8);assert.equal(chargePlayer.charging,false);
     assert.equal((await request('join', { code: a.room.code })).status, 409);
     assert.equal((await request('join', { code: a.room.code, spectator: true })).status, 200);
     const disconnected = new Promise(r => ca.ws.once('close', r)); ca.ws.close(); await disconnected;

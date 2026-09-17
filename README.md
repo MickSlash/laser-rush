@@ -33,7 +33,7 @@ Per guardare una gara senza correre, seleziona **Entra come spettatore** prima d
 | Movimento | A / D oppure ← / → | ← / → |
 | Salto | Spazio, W oppure ↑ | ↑ |
 | Scatto | Shift oppure X | ϟ |
-| Spinta | Clic sinistro nell’area di gioco | SPINGI |
+| Spinta | Tieni clic sinistro, rilascia per colpire | Tieni SPINGI e rilascia |
 | Chat | Invio per aprire/inviare, Esc per chiudere | Chat della stanza |
 | Cambia runner osservato | Q / E | Frecce del selettore spettatore |
 
@@ -97,7 +97,7 @@ I font Google sono facoltativi: il gioco usa i font di sistema se non sono raggi
 - La motosega riprende la guida blu, i denti irregolari e la spirale del disegno: la lama gira e scorre avanti e indietro. Toccarla causa il taglio e il respawn iniziale.
 - Teschioragno: pattugliamento oscillante, zampe alternate, mandibola mobile e fluttuazione. Belva: pattugliamento con cambio direzione, passi, braccia, coda e respiro animati. Il contatto con il corpo è letale; i nemici vanno evitati con salto o trampolino.
 - Il movimento dei nemici e le collisioni usano lo stesso tempo e la stessa geometria su server e browser. Gli sprite sono animati per parti via Canvas, senza video o download di fotogrammi durante la partita.
-- Verifica aggiornamento: 28 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
+- Verifica aggiornamento: 33 test, inclusi 500 percorsi e 1.500 gare con bot, nemici attivi e scadenza a 180 secondi; almeno il 90% dei percorsi campionati viene completato per ciascun livello dei bot. Le simulazioni non garantiscono che ogni possibile seed sia semplice: il quinto round resta il più impegnativo.
 
 ## Nemici che attaccano
 
@@ -121,7 +121,7 @@ Le immagini dei nuovi nemici vengono precaricate per round; il bestiario carica 
 
 - Premi il **tasto sinistro del mouse nell’area di gioco** oppure **SPINGI** su touch. Le due mani allungabili a tre dita riprendono `IMG_2717.jpg` e usano esattamente il colore del runner. Animazione Canvas con preparazione, estensione e rientro (0,42 secondi totali). Nessun asset raster aggiuntivo.
 - Cooldown **7 secondi**, mostrato accanto allo scatto. Anche un colpo a vuoto consuma il cooldown; tenere premuto non ripete la spinta. Morire non azzera la ricarica; un nuovo round sì.
-- Colpisce un solo avversario: il più vicino davanti, alla stessa altezza, entro 76 unità oltre il corpo. Impatto al termine dell’estensione, dopo 0,21 secondi. Direzione bloccata all’avvio.
+- Colpisce un solo avversario: il più vicino davanti, alla stessa altezza, entro 76–100 unità oltre il corpo in base alla carica. Impatto al termine dell’estensione, dopo 0,21 secondi. Direzione bloccata all’avvio.
 - Rinculo orizzontale con breve sollevamento; controllo limitato per 0,18 secondi e recupero graduale. Può far cadere nelle trappole. Protezione dalle altre spinte di 0,9 secondi dopo l’impatto e 1,2 secondi al respawn. Non rende immuni alle trappole.
 - Bot e umani seguono le stesse regole; i bot scelgono occasioni brevi in base alla difficoltà. Spettatori, eliminati e qualificati sono esclusi. Il server sceglie bersaglio e forza; il browser predice soltanto il proprio gesto.
 - Test aggiunti su raggio, direzione, cooldown, pressione mantenuta, respawn, colpi simultanei, esclusioni, bot e riconciliazione. L’integrazione WebSocket verifica una spinta reale tra due client e rifiuta valori di forza/cooldown inviati dal client.
@@ -133,3 +133,12 @@ Le immagini dei nuovi nemici vengono precaricate per round; il bestiario carica 
 - Il server assegna nome e identità del mittente e invia i messaggi soltanto alla sua stanza. Il testo viene mostrato letteralmente, senza interpretare HTML.
 - Velocità iniziale dei proiettili nemici aumentata del 20%. Il recupero dei nemici a distanza del bestiario scende da 1,5 a 0,85 secondi; le raffiche della torretta hanno intervalli di 0,12 secondi. Il Teschioragno recupera in `1,55 − round × 0,12` secondi. I preavvisi visivi restano invariati.
 - Test aggiunti per chat, identità, isolamento delle stanze, spettatori, cronologia, limiti e ritmo di fuoco. Verificati nel browser invio, testo letterale, separazione dai comandi e spinta con clic sinistro.
+
+## Sabotaggi, pedane fragili e spinta caricata
+
+- Tieni il clic sinistro nell’area di gioco (oppure SPINGI su touch): carica fino a un secondo, poi rilascia. A carica piena il colpo parte automaticamente; mantenere premuto non ripete. Un clic breve dà una spinta leggera. La forza orizzontale passa da 620 a 920 unità/s e la portata da 76 a 100. Cooldown sempre 7 secondi dal colpo.
+- Mentre carichi corri al 55% della velocità, puoi saltare e lo scatto viene disattivato. Chat, perdita del focus, disconnessione, morte e colpi subiti annullano la preparazione. Le mani e la barra di carica hanno il colore del runner; la potenza viene calcolata sul server.
+- Le piccole pedane di legno si crepano al primo passaggio: dopo 0,9 secondi cadono e lasciano un buco per 3 secondi. Poi ricompaiono. Il primo runner prepara la trappola per chi segue; anche lui può cadere se resta fermo.
+- Calpesta i pulsanti arancioni SABOTA: il cavo indica il laser collegato più avanti. Preavviso di 0,6 secondi, fascio attivo per 1,4 secondi, ricarica di 10 secondi. Bisogna uscire e rientrare sul pulsante per riattivarlo; il laser può colpire anche chi lo ha acceso.
+- La partenza e il traguardo restano solidi. Pedane e pulsanti aumentano nei round più lunghi. Spettatori ed eliminati non possono attivarli. Stato e tempi delle trappole sono condivisi via WebSocket, anche alla riconnessione.
+- Le simulazioni dei bot includono cadute e sabotaggi attivi. I test coprono preavviso, ricomparsa, collisioni, cooldown, annullamento della carica, potenza server e predizione senza modificare le trappole condivise.

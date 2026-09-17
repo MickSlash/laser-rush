@@ -13,7 +13,7 @@ const botNames = ['Pixel', 'Scintilla', 'Turbo', 'Glitch', 'Molla', 'Neon', 'Zip
 export function snapshot(r, full = false) {
   const state = { code: r.code, host: r.host, phase: r.phase, round: r.round, started: r.started,
     now: Date.now(), simTime: r.simTime, ended: r.ended, nextAt: r.nextAt, winner: r.winner,
-    levelId: r.levelId, actors: r.level?.actors || [], fireballs: r.level?.fireballs || [], actorTime: r.level?.actorTime || 0,
+    levelId: r.levelId, mischief:r.level?.mischief, actors: r.level?.actors || [], fireballs: r.level?.fireballs || [], actorTime: r.level?.actorTime || 0,
     players: r.players.map(({ input, token, queue, ...p }) => p) };
   if (full) state.level = r.level;
   return state;
@@ -118,7 +118,7 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { '/chat-ui.mjs':'chat-ui.mjs', '/shove.mjs':'shove.mjs', '/shove-art.mjs':'shove-art.mjs', ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
+    const files = { '/mischief.mjs':'mischief.mjs', '/mischief-art.mjs':'mischief-art.mjs', '/chat-ui.mjs':'chat-ui.mjs', '/shove.mjs':'shove.mjs', '/shove-art.mjs':'shove-art.mjs', ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));
@@ -145,7 +145,7 @@ wss.on('connection', ws => {
       if (!s) {
         if (b.type !== 'auth' || !sessions.has(b.token)) { ws.close(4001, 'Sessione scaduta'); return; }
         s = sessions.get(b.token); const previous = s.ws; s.ws = ws; previous?.close(4000, 'Sessione aperta altrove');
-        s.last = now; s.lastInput = now; s.queue = []; s.seq = 0; s.player.ack = 0; s.player.input = {}; clearTimeout(deadline); push(s, true);ws.send(JSON.stringify({type:'chat-history',messages:s.room.chat||[]})); return;
+        s.last = now; s.lastInput = now; s.queue = []; s.seq = 0; s.player.ack = 0; s.player.input = {cancelCharge:true}; clearTimeout(deadline); push(s, true);ws.send(JSON.stringify({type:'chat-history',messages:s.room.chat||[]})); return;
       }
       if (s.ws !== ws) return;
       s.last = now;
@@ -162,10 +162,10 @@ wss.on('connection', ws => {
       s.seq = b.seq; s.lastInput = now;
       // Inputs contain one fixed simulation tick each. A bounded queue prevents speed hacks.
       if (s.queue.length >= 18) s.queue.shift();
-      s.queue.push({ seq: b.seq, input: { left: !!b.left, right: !!b.right, jump: !!b.jump, dash: !!b.dash, shove: !!b.shove } });
+      s.queue.push({ seq: b.seq, input: { left: !!b.left, right: !!b.right, jump: !!b.jump, dash: !!b.dash, shove: !!b.shove, charge:!!b.charge, cancelCharge:!!b.cancelCharge } });
     } catch { ws.close(4002, 'Messaggio non valido'); }
   });
-  ws.on('close', () => { clearTimeout(deadline); if (s?.ws === ws) { s.ws = null; s.last = Date.now(); s.player.input = {}; s.queue = []; } });
+  ws.on('close', () => { clearTimeout(deadline); if (s?.ws === ws) { s.ws = null; s.last = Date.now(); s.player.input = {cancelCharge:true}; s.queue = []; } });
 });
 
 let lastTick = performance.now(), accumulator = 0, broadcastTime = 0;
@@ -181,7 +181,7 @@ const ticker = setInterval(() => {
       for (const s of sessions.values()) if (s.room === r) {
         const command = s.queue.shift();
         if (command) { s.player.input = command.input; s.player.ack = command.seq; }
-        if (now - s.lastInput > 300 || !s.ws) s.player.input = {};
+        if (now - s.lastInput > 300 || !s.ws) s.player.input = {cancelCharge:true};
       }
       advance(r, r.started + Math.max(r.simTime * 1000, now - r.started));
     }
