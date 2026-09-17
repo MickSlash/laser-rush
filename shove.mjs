@@ -40,7 +40,7 @@ export function shoveTarget(attacker,players) {
 }
 // All attacks are collected before applying impulses: simultaneous hits are order independent.
 // Clients predict their own animation only. They cannot choose a victim or an impulse.
-export function resolveShoves(players) {
+export function resolveShoves(players,time=0) {
   const impacts=[];
   for(const p of players){
     if(!canFight(p)||p.shoveResolved||!(p.shoveTime>0&&p.shoveTime<=.21))continue;
@@ -58,6 +58,7 @@ export function resolveShoves(players) {
     victim.dashTime=0;victim.pushShield=.9;victim.hitFlash=.3;
     victim.shovedBy=p.id;victim.shoveHits=(victim.shoveHits||0)+1;
     p.shoveLanded=(p.shoveLanded||0)+1;
+    p.roundShoves=(p.roundShoves||0)+1;victim.lastAggressor=p.id;victim.aggressionUntil=time+1.75;
   }
 }
 export function botShove(p,players,time){

@@ -142,3 +142,10 @@ Le immagini dei nuovi nemici vengono precaricate per round; il bestiario carica 
 - Calpesta i pulsanti arancioni SABOTA: il cavo indica il laser collegato più avanti. Preavviso di 0,6 secondi, fascio attivo per 1,4 secondi, ricarica di 10 secondi. Bisogna uscire e rientrare sul pulsante per riattivarlo; il laser può colpire anche chi lo ha acceso.
 - La partenza e il traguardo restano solidi. Pedane e pulsanti aumentano nei round più lunghi. Spettatori ed eliminati non possono attivarli. Stato e tempi delle trappole sono condivisi via WebSocket, anche alla riconnessione.
 - Le simulazioni dei bot includono cadute e sabotaggi attivi. I test coprono preavviso, ricomparsa, collisioni, cooldown, annullamento della carica, potenza server e predizione senza modificare le trappole condivise.
+
+## Prisma, eventi e cattiverie
+La finale usa un bioma di vetro ambrato e picchi argentati ispirato alla foto dell'utente. I quattro ostacoli del nuovo disegno compaiono progressivamente nei round e tutti insieme nella finale: fiamme intermittenti, cristalli oscillanti, zanne a caduta e rampe dentate. Asset e prompt in `assets/obstacles-prompts.md`.
+
+Ogni 30 secondi della finale un evento dura 8 secondi, annunciato 3 secondi prima: gravità all'80% (30s e 120s), vento laterale (60s destra, 150s sinistra), laser accelerati del 70% (90s). Il tempo dei laser è integrato per evitare salti di posizione; server e client condividono fisica e geometria. Le molle compensano la gravità ridotta per mantenere attraversabili le zone di atterraggio.
+
+Il riepilogo di fine round mostra spinte riuscite e KO provocati. Un KO viene attribuito all'ultima spinta entro 1,75s, oppure al proprietario del laser sabotato o della pedana ceduta (caduta entro 2s). I KO sono morti con respawn, non eliminazioni per tempo scaduto. La medaglia «Infame del round» usa 3 punti per KO + 1 per spinta; in parità prevalgono KO, spinte, poi ID stabile. Nessuna medaglia senza azioni riuscite. I contatori sopravvivono ai respawn e si azzerano al round successivo.

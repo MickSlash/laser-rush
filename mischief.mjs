@@ -22,15 +22,19 @@ export function platformSolid(b,level,time){
   return !c||c.fallAt===null||time<c.fallAt||time>=c.restoreAt;
 }
 export const sabotageActive=(s,time)=>s.activeAt!==null&&time>=s.activeAt&&time<s.offAt;
+export function sabotageSource(p,level,time){
+  return (level.mischief?.switches||[]).find(s=>{const b=s.beam;return sabotageActive(s,time)&&p.x+p.w>b.x&&p.x<b.x+b.w&&p.y+p.h>b.y&&p.y<b.y+b.h;});
+}
 export function hitsSabotage(p,level,time){
-  return (level.mischief?.switches||[]).some(s=>{const b=s.beam;return sabotageActive(s,time)&&p.x+p.w>b.x&&p.x<b.x+b.w&&p.y+p.h>b.y&&p.y<b.y+b.h;});
+  return !!sabotageSource(p,level,time);
 }
 // Only advance() on the server changes shared traps; player prediction and bot previews are read-only.
 export function updateMischief(level,players,time){
   const racers=players.filter(alive).sort((a,b)=>a.id.localeCompare(b.id));
   for(const c of level.mischief?.crumbles||[]){
-    if(c.restoreAt!==null&&time>=c.restoreAt){c.fallAt=null;c.restoreAt=null;}
-    if(c.fallAt===null&&racers.some(p=>onTop(p,c))){c.fallAt=time+CRUMBLE_WARNING;c.restoreAt=c.fallAt+CRUMBLE_DOWN;}
+    if(c.restoreAt!==null&&time>=c.restoreAt){c.fallAt=null;c.restoreAt=null;c.by=null;}
+    const first=racers.find(p=>onTop(p,c));
+    if(c.fallAt===null&&first){c.fallAt=time+CRUMBLE_WARNING;c.restoreAt=c.fallAt+CRUMBLE_DOWN;c.by=first.id;}
   }
   for(const s of level.mischief?.switches||[]){
     const presser=racers.find(p=>onTop(p,s));

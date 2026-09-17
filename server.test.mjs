@@ -25,7 +25,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
     } };
   }
   try {
-    for (const path of ['/assets/skull.png', '/assets/beast.png', '/assets/beast-actions.png', ...CREATURE_KEYS.map(k=>'/assets/'+k+'.png')]) {
+    for (const path of ['/assets/skull.png', '/assets/beast.png', '/assets/beast-actions.png', ...['flame-jet','emerald-shard','hanging-fang','toothed-ramp',...CREATURE_KEYS].map(k=>'/assets/'+k+'.png')]) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200); assert.equal(response.headers.get('content-type'), 'image/png');
       const png = Buffer.from(await response.arrayBuffer());
@@ -33,6 +33,7 @@ test('multiplayer WebSocket: credenziali, bot, spettatori, comandi e riconnessio
       assert.equal(png[25], 6, 'gli sprite devono avere un canale alpha');
     }
     assert.equal((await fetch(base + '/enemies.mjs')).status, 200);
+    for(const file of ['finale','round-stats','prism-art','obstacle-art','recap-ui'])assert.equal((await fetch(base+'/'+file+'.mjs')).status,200);
     assert.equal((await fetch(base + '/assets/README.md')).status, 404);
     const a = (await request('join', { name: 'Host' })).body;
     const b = (await request('join', { name: 'Ospite', code: a.room.code })).body;

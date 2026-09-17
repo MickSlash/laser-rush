@@ -12,7 +12,7 @@ const uid = () => randomBytes(12).toString('hex');
 const botNames = ['Pixel', 'Scintilla', 'Turbo', 'Glitch', 'Molla', 'Neon', 'Zip'];
 export function snapshot(r, full = false) {
   const state = { code: r.code, host: r.host, phase: r.phase, round: r.round, started: r.started,
-    now: Date.now(), simTime: r.simTime, ended: r.ended, nextAt: r.nextAt, winner: r.winner,
+    now: Date.now(), simTime: r.simTime, ended: r.ended, nextAt: r.nextAt, recap:r.recap||null, winner: r.winner,
     levelId: r.levelId, mischief:r.level?.mischief, actors: r.level?.actors || [], fireballs: r.level?.fireballs || [], actorTime: r.level?.actorTime || 0,
     players: r.players.map(({ input, token, queue, ...p }) => p) };
   if (full) state.level = r.level;
@@ -39,7 +39,7 @@ function startRound(r, now = Date.now()) {
   r.players.forEach(p=>reset(p,true));
   for (const s of sessions.values()) if (s.room === r) s.queue = [];
   r.level = generate(r.seed, r.round); r.levelId = uid(); r.phase = 'countdown';
-  r.started = now + 3000; r.simTime = 0; r.ended = null; r.nextAt = null; r.winner = null;
+  r.started = now + 3000; r.simTime = 0; r.ended = null; r.nextAt = null; r.winner = null; r.recap=null;
 }
 function setBots(r, count, difficulty) {
   r.players = r.players.filter(p => !p.bot);
@@ -118,7 +118,7 @@ export const server = http.createServer(async (req, res) => {
       } else return send(res, { error: 'Operazione sconosciuta' }, 404);
       send(res, { ok: true }); broadcast(r); return;
     }
-    const files = { '/mischief.mjs':'mischief.mjs', '/mischief-art.mjs':'mischief-art.mjs', '/chat-ui.mjs':'chat-ui.mjs', '/shove.mjs':'shove.mjs', '/shove-art.mjs':'shove-art.mjs', ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
+    const files = { '/mischief.mjs':'mischief.mjs', '/mischief-art.mjs':'mischief-art.mjs', ...Object.fromEntries(['finale.mjs','round-stats.mjs','prism-art.mjs','obstacle-art.mjs','recap-ui.mjs'].map(f=>['/'+f,f])), ...Object.fromEntries(['flame-jet','emerald-shard','hanging-fang','toothed-ramp'].map(f=>['/assets/'+f+'.png','assets/'+f+'.png'])), '/chat-ui.mjs':'chat-ui.mjs', '/shove.mjs':'shove.mjs', '/shove-art.mjs':'shove-art.mjs', ...Object.fromEntries(CREATURE_KEYS.map(k=>['/assets/'+k+'.png','assets/'+k+'.png'])), '/bestiary.mjs':'bestiary.mjs', '/creature-art.mjs':'creature-art.mjs', '/bestiary-ui.mjs':'bestiary-ui.mjs', '/': 'index.html', '/style.css': 'style.css', '/client.mjs': 'client.mjs', '/game.mjs': 'game.mjs', '/netcode.mjs': 'netcode.mjs', '/enemies.mjs': 'enemies.mjs', '/assets/skull.png': 'assets/skull.png', '/assets/beast.png': 'assets/beast.png', '/assets/beast-actions.png': 'assets/beast-actions.png' };
     if (url.pathname === '/health') return send(res, { ok: true });
     const file = files[url.pathname]; if (!file) { res.writeHead(404); res.end(); return; }
     const data = await readFile(new URL(file, import.meta.url));

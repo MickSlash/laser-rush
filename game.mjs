@@ -1,5 +1,7 @@
 import { tickShove, resolveShoves, botShove } from './shove.mjs';
-import { addMischief, platformSolid, hitsSabotage, updateMischief, walkPlatform } from './mischief.mjs';
+import { addMischief, platformSolid, sabotageSource, updateMischief, walkPlatform } from './mischief.mjs';
+import {finalePhysics,laserClock} from './finale.mjs';
+import {resetRoundStats,creditDeath,roundRecap} from './round-stats.mjs';
 import { CREATURES, ROUND_CREATURES, isCreature, tickCreature, creatureHitbox, projectileLife, projectilePose } from './bestiary.mjs';
 export const ROUND_SECONDS = 180;
 export const DT = 1 / 60;
@@ -9,7 +11,7 @@ export const THEMES = [
   { name: 'La palude acida', tag: 'PALUDE', sky: '#253d3e', mist: '#44766c', trees: ['#335851', '#284c45', '#193b36'], grass: '#6ecfa0' },
   { name: 'La valle dei fulmini', tag: 'TEMPESTA', sky: '#302d4b', mist: '#626080', trees: ['#47405f', '#35324f', '#25253d'], grass: '#b3a3e9' },
   { name: 'Il canyon incandescente', tag: 'CANYON', sky: '#4d2c29', mist: '#886044', trees: ['#664839', '#50352d', '#382a26'], grass: '#e8ae75' },
-  { name: 'La finale del caos', tag: 'FINALE', sky: '#362039', mist: '#71526b', trees: ['#513448', '#3d2a3e', '#292030'], grass: '#ef92bd' },
+  { name: 'Il prisma incandescente', tag: 'PRISMA / FINALE', sky: '#692b20', mist: '#efa058', trees: ['#a94c30', '#753123', '#402021'], grass: '#f2dbca' },
 ];
 export function random(seed) {
   return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -18,13 +20,13 @@ export function generate(seed, round) {
   const r = random(seed + round * 7919), platforms = [{ x: 0, y: 440, w: 420 }], hazards = [], pads = [];
   let end = 420, y = 440;
   // Landing zones separate obstacle jumps from gap jumps, including spring landings.
-  for (let i = 0; i < 8 + round * 2; i++) {
+  for (let i = 0; i < 8 + round * 2 + (round===5?0:1); i++) {
     const gap = 65 + r() * (25 + round * 9), w = 450 + r() * 65;
     y = Math.max(340, Math.min(460, y + (r() - .5) * 75));
     const p = { x: end + gap, y, w }; platforms.push(p);
     hazards.push({ type: (i + round) % 3 === 0 ? 'acid' : 'lava', x: end, y: 530, w: gap, h: 100 });
     const group = ROUND_CREATURES[round-1];
-    const type = i>=7 && i<7+group.length ? group[(i-7+(seed%group.length+group.length)%group.length)%group.length] : ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][(i>=7+group.length?i-group.length:i) % 7];
+    const type = i>=(round===5?14:8+round*2) ? ['flameJet','toothedRamp','emerald','fallingFang'][(i-(round===5?14:8+round*2)+round-1)%4] : i>=7 && i<7+group.length ? group[(i-7+(seed%group.length+group.length)%group.length)%group.length] : ['laser', 'saw', 'skull', 'rotor', 'beast', 'electric', 'spikes'][(i>=7+group.length?i-group.length:i) % 7];
     const h = { id: i, type, x: p.x + 215, y: y - 33, w: 70, h: 6, phase: r() * 6, minX: p.x + 165, maxX: p.x + w - 80 };
     if (type === 'spikes') Object.assign(h, { y: y - 24, w: 40, h: 24 });
     if (type === 'electric') Object.assign(h, { y: y - 52, w: 28, h: 52 });
@@ -32,6 +34,10 @@ export function generate(seed, round) {
     if (type === 'saw') Object.assign(h, { x: p.x + 245, y: y - 24, w: 0, h: 0, radius: 24, range: 48, speed: 1.3 + round * .2 });
     if (type === 'skull' || type === 'beast') Object.assign(h, { x: p.x + 215, y: y - 59, w: 43, h: 59, range: 24 + round * 2, speed: .8 + round * .12 });
     if(isCreature(type)) Object.assign(h,{y:y-46,w:40,h:46,range:0});
+    if(type==='flameJet')Object.assign(h,{y:y-68,w:35,h:68});
+    if(type==='emerald')Object.assign(h,{y:y-52,w:25,h:44,range:20});
+    if(type==='fallingFang')Object.assign(h,{y:y-145,w:64,h:60});
+    if(type==='toothedRamp')Object.assign(h,{y:y-36,w:60,h:36});
     hazards.push(h);
     // Paired beams form one jumpable obstacle, with ample landing space afterwards.
     if (type === 'laser' && round >= 2) hazards.push({ type: 'laser', x: h.x + 40, y: y - 57, w: 64, h: 6, phase: h.phase + .65 });
@@ -42,17 +48,20 @@ export function generate(seed, round) {
   }
   platforms.push({ x: end + 75, y, w: 420 });
   hazards.push({ type: 'lava', x: end, y: 530, w: 75, h: 100 });
-  return addMischief({ platforms, hazards, pads, finish: end + 380, width: end + 570, round, seed });
+  return addMischief({ platforms, hazards, pads, finish: end + 380, width: end + 570, round, seed, biome:round===5?'amber-prism':'forest' });
 }
 export function player(id, name, index) {
   const p = { id, name, color: COLORS[index % 8], w: 24, h: 34, deaths: 0, deathType: '', eliminated: false, score: 0, bot: false, spectator: false, ready: false, ack: 0 };
   reset(p); return p;
 }
 export function reset(p, freshRound = false) {
+  resetRoundStats(p,freshRound);
   Object.assign(p,{shoveCooldown:freshRound?0:(p.shoveCooldown||0),shoveTime:0,shoveHeld:false,shoveResolved:true,shoveFacing:1,charging:false,chargeTime:0,chargeHeld:false,shovePower:0,knockX:0,knockLock:0,pushShield:1.2,hitFlash:0});
   Object.assign(p, { x: 70, y: 390, vx: 0, vy: 0, ground: false, coyote: 0, jumpBuffer: 0, jumpHeld: false, dashHeld: false, dashTime: 0, dashCooldown: 0, facing: 1, dead: 0, finish: null, input: {} });
 }
 export function active(h, t, round) {
+  if(h.type==='laser'||h.type==='vertical')t=laserClock(round,t);
+  if(h.type==='flameJet')return ((t+h.phase)%3.6+3.6)%3.6<1.3;
   if (h.type === 'vertical') return ((t + h.phase) % h.period + h.period) % h.period < h.period * .48;
   return h.type === 'laser' ? Math.sin(t * (1.7 + round * .15) + h.phase) > .05 : h.type === 'electric' ? Math.sin(t * 2 + h.phase) > -.25 : true;
 }
@@ -65,13 +74,21 @@ export function hazardPose(h, t, level) {
     const lead = Math.max(0, Math.min(.1, t - (level.actorTime || 0)));
     return { ...actor, x: actor.x + actor.vx * lead, stride: t * (actor.mode === 'chase' ? 15 : 5) };
   }
-  const phase = t * (h.speed || 1) + (h.phase || 0);
+  const phase = (h.type==='rotor'?laserClock(level?.round,t):t) * (h.speed || 1) + (h.phase || 0);
+  if(h.type==='emerald')return {...h,x:h.x+Math.sin(phase)*20,y:h.y+Math.sin(phase*1.4)*9};
+  if(h.type==='fallingFang'){
+    const cycle=((t+h.phase)%4.2+4.2)%4.2;
+    const drop=cycle<2.25?0:cycle<2.55?(cycle-2.25)/.3:cycle<3.05?1:cycle<3.85?1-(cycle-3.05)/.8:0;
+    return {...h,y:h.y+85*drop};
+  }
   if (h.type === 'rotor') return { x: h.x, y: h.y, angle: phase };
   if (h.type === 'saw') return { x: h.x + Math.sin(phase) * h.range, y: h.y, angle: t * 9 };
   if (h.type === 'skull' || h.type === 'beast') return { x: h.x + Math.sin(phase) * h.range, y: h.y - (h.type === 'skull' ? (1 + Math.sin(phase * 2)) * 3 : 0), facing: Math.cos(phase) >= 0 ? 1 : -1, stride: phase * 6 };
   return h;
 }
 export function hazardBounds(h, level) {
+  if(h.type==='fallingFang')return {...h,h:h.h+85};
+  if(h.type==='emerald')return {x:h.x-20,y:h.y-9,w:h.w+40,h:h.h+18};
   const actor = level?.actors?.find(a => a.id === h.id && a.type === h.type);
   if (actor) return { x: actor.x, y: actor.y, w: h.w, h: h.h };
   const extent = h.type === 'rotor' ? h.radius : h.type === 'saw' ? h.radius + h.range : h.range || 0;
@@ -99,6 +116,11 @@ export function hitsHazard(p, h, t, round, level) {
     const dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
     return dx * dx + dy * dy < h.radius ** 2;
   }
+  if(h.type==='toothedRamp'){
+    const right=Math.min(h.x+h.w,p.x+p.w);
+    return overlaps(p,h)&&p.y+p.h>h.y+h.h*(1-(right-h.x)/h.w);
+  }
+  if(h.type==='emerald')return overlaps(p,{x:q.x+5,y:q.y+5,w:h.w-10,h:h.h-10});
   if (isCreature(h.type)) return overlaps(p,creatureHitbox(h,q));
   if (h.type === 'beast' && q.mode === 'attack') return overlaps(p, { x: q.x + (q.facing < 0 ? -27 : 0), y: q.y + 10, w: h.w + 27, h: h.h - 10 });
   return overlaps(p, { ...h, x: q.x, y: q.y });
@@ -158,22 +180,28 @@ export function step(p, level, dt, time) {
   p.dashCooldown = Math.max(0, p.dashCooldown - dt); p.dashTime = Math.max(0, p.dashTime - dt);
   if (dash && !p.dashHeld && p.dashCooldown <= 0 && p.knockLock<=0 && !p.charging) { p.dashTime = .16; p.dashCooldown = 2.2; }
   if(p.charging)p.dashTime=0;
-  p.dashHeld = dash; p.vx = (p.dashTime > 0 ? p.facing * 530 : direction * 290*(p.charging?.55:1)) + p.knockX;
+  const weather=finalePhysics(level.round,time);
+  p.dashHeld = dash; p.vx = (p.dashTime > 0 ? p.facing * 530 : direction * 290*(p.charging?.55:1)) + p.knockX + weather.wind;
   const oldBottom = p.y + p.h; p.x = Math.max(0, p.x + p.vx * dt);
-  p.vy = Math.min(850, p.vy + 1550 * dt); p.y += p.vy * dt; p.ground = false;
+  p.vy = Math.min(850, p.vy + 1550 * weather.gravity * dt); p.y += p.vy * dt; p.ground = false;
   for (const b of level.platforms) {
-    if(!platformSolid(b,level,time))continue;
+    if(!platformSolid(b,level,time)){
+      if(p.x+p.w>b.x&&p.x<b.x+b.w&&oldBottom<=b.y+2&&p.y+p.h>=b.y&&p.vy>=0){p.fallBlame=level.mischief?.crumbles.find(c=>c.id===b.crumbleId)?.by;p.fallBlameUntil=time+2;}
+      continue;
+    }
     if (p.x + p.w > b.x && p.x < b.x + b.w && oldBottom <= b.y + 2 && p.y + p.h >= b.y && p.vy >= 0) { p.y = b.y - p.h; p.vy = 0; p.ground = true; }
   }
-  for (const pad of level.pads) if (p.ground && overlaps(p, { ...pad, y: pad.y - 1, h: 12 })) { p.vy = -760; p.ground = false; p.coyote = 0; }
-  let death = hitsSabotage(p,level,time)?'sabotage':null;
+  if(p.ground){p.fallBlame=null;p.fallBlameUntil=0;}
+  for (const pad of level.pads) if (p.ground && overlaps(p, { ...pad, y: pad.y - 1, h: 12 })) { p.vy = -760*weather.gravity; p.ground = false; p.coyote = 0; }
+  const sabotage=sabotageSource(p,level,time);
+  let death = sabotage?'sabotage':null;
   for (const h of level.hazards) if (hitsHazard(p, h, time, level.round, level)) { death = h.type; break; }
   for (const b of level.fireballs || []) {
     const q = fireballPose(b, time), dx = q.x - Math.max(p.x, Math.min(q.x, p.x + p.w)), dy = q.y - Math.max(p.y, Math.min(q.y, p.y + p.h));
     if (time >= b.born && time - b.born < projectileLife(b) && dx * dx + dy * dy < b.radius ** 2) { death = b.kind || 'fireball'; break; }
   }
   if (p.y > 650) death = 'fall';
-  if (death) { p.deaths++; p.dead = .85; p.deathType = death; p.vx = 0; p.dashTime = 0; return; }
+  if (death) { p.deathCredit=p.lastAggressor&&time<=p.aggressionUntil?p.lastAggressor:sabotage?.by||(p.fallBlame&&time<=p.fallBlameUntil?p.fallBlame:null);p.deaths++; p.dead = .85; p.deathType = death; p.vx = 0; p.dashTime = 0; return; }
   if (p.x >= level.finish) p.finish = time;
 }
 const botPlans = new WeakMap(), botAttempts = new WeakMap();
@@ -211,6 +239,11 @@ export function botInput(p, level, time) {
   const mistake = roundDeaths < errorBudget && platformIndex === 1 + ((p.botIndex || 0) + level.seed + roundDeaths) % 3;
   if (mistake) threshold = -25;
   if ((hazard?.type === 'beast'||isCreature(hazard?.type)) && !mistake) threshold = 95;
+  if(hazard?.type==='fallingFang'&&distance<85){
+    const crossing=Math.max(0,(hazard.x+hazard.w-p.x)/(290+finalePhysics(level.round,time).wind));
+    result.right=[0,.25,.5,.75,1].every(f=>hazardPose(hazard,time+f*crossing,level).y+hazard.h<p.y-5);
+    return result;
+  }
   if (hazard?.type === 'vertical') {
     if (distance < 60) { result.right = !active(hazard, time, level.round) && !active(hazard, time + .45, level.round); return result; }
   }
@@ -238,13 +271,14 @@ export function advance(room, now) {
   // Check the deadline before movement: arriving on the next tick is too late.
   if (elapsed < ROUND_SECONDS) for (const p of room.players) {
     if (p.bot) p.input = {...botInput(p, room.level, elapsed),shove:botShove(p,room.players,elapsed)};
-    step(p, room.level, DT, elapsed);
+    const deaths=p.deaths;step(p, room.level, DT, elapsed);if(p.deaths>deaths)creditDeath(room.players,p);
   }
-  if(elapsed<ROUND_SECONDS){resolveShoves(room.players);updateMischief(room.level,room.players,elapsed);}
+  if(elapsed<ROUND_SECONDS){resolveShoves(room.players,elapsed);updateMischief(room.level,room.players,elapsed);}
   const racers = room.players.filter(p => !p.eliminated && !p.spectator);
   if ((room.round === 5 && racers.some(p => p.finish !== null)) || elapsed >= ROUND_SECONDS || racers.every(p => p.finish !== null)) {
     const finishers = racers.filter(p => p.finish !== null).sort((a, b) => a.finish - b.finish);
     finishers.forEach((p, i) => p.score += Math.max(1, 10 - i * 2));
+    room.recap=roundRecap(room.players,room.round);
     for (const p of racers) if (p.finish === null) p.eliminated = true;
     room.phase = room.round === 5 || !finishers.length ? 'over' : 'results';
     room.winner = room.round === 5 ? finishers[0]?.id : null;

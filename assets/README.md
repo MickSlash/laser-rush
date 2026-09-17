@@ -48,3 +48,6 @@ I disegni sono forniti dall’utente. Undici PNG sono copiati senza alterazioni;
 Prompt identico per ognuno dei cinque ritagli, con il rispettivo originale come edit target:
 
 > Use case: background-extraction. Edit target: the supplied drawing. Create a game-ready cutout of this EXACT character on a genuinely transparent RGBA background. Remove only the backdrop and ground shadow. Preserve original colors, thick outlines, texture, anatomy, all details, pose and proportions. Keep the whole character including flames, tails or floating shards. Center within frame with small transparent margins. No checkerboard painted into image, no replacement background, no text, no new details.
+
+## Nuovi ostacoli
+Quattro sprite RGBA generati dal disegno dell'utente: flame-jet.png, emerald-shard.png, hanging-fang.png e toothed-ramp.png. Prompt e provenienza in [obstacles-prompts.md](obstacles-prompts.md).
