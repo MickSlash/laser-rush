@@ -43,9 +43,10 @@ sequenceDiagram
 - **Il client risponde subito.** Il corridore locale si muove appena premi un tasto; quando arriva lo stato
   autoritativo il client riesegue i comandi non ancora confermati e ammorbidisce la correzione. Gli altri corridori
   sono mostrati 100 ms nel passato e interpolati, così si muovono in modo fluido nonostante gli aggiornamenti a 20 Hz.
-- **Stesse regole per tutti.** Livelli, fisica, nemici e trappole sono deterministici a partire dal seed del round e
-  condivisi da server e browser. I bot usano gli stessi movimenti e le stesse collisioni delle persone, con errori
-  di reazione deterministici che dipendono dal livello.
+- **Stesse regole per tutti.** Livelli, fisica e trappole sono deterministici a partire dal seed del round e
+  condivisi da server e browser; i nemici inseguono il corridore più vicino, quindi li simula solo il server. I bot
+  usano gli stessi movimenti e le stesse collisioni delle persone, con errori di reazione deterministici che
+  dipendono dal livello.
 - **Le sessioni reggono le interruzioni.** Ogni giocatore ha un token di sessione segreto, separato dall'id
   pubblico; dopo un ricaricamento della pagina o una breve disconnessione ha 60 secondi per tornare allo stesso posto.
 - **Limiti contro gli abusi.** Controllo dell'origine sulle richieste HTTP e WebSocket, limiti su frequenza dei
@@ -78,13 +79,13 @@ Regole e meccaniche complete: [docs/REGOLE.md](docs/REGOLE.md).
 npm test
 ```
 
-38 test, tutti superati il 30/11/2026 (circa 90 secondi). Comprendono:
+38 test, tutti superati il 30/11/2026 (1–2 minuti circa). Comprendono:
 
 - 500 percorsi generati e 1.500 gare con bot e nemici attivi, con la verifica che almeno il 90% dei percorsi
   campionati venga completato a ogni livello dei bot;
 - fisica e regole: collisioni, respawn, scatto, tolleranza dei salti, scadenze, i cinque round, gli spettatori;
 - rete: interpolazione e riesecuzione dei comandi non confermati;
-- integrazione con client WebSocket reali: autenticazione, permessi del creatore, bot, stato "pronto", spettatori,
+- uno scenario completo con client WebSocket reali, che controlla autenticazione, permessi del creatore, bot, stato "pronto", spettatori,
   riconnessione, passaggio del ruolo di creatore, una spinta reale tra due client e il rifiuto dei valori di spinta
   inviati dal client.
 

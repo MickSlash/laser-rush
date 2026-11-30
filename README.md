@@ -42,9 +42,9 @@ sequenceDiagram
 - **The client feels instant.** The local runner moves on input; when an authoritative update arrives the client
   replays the inputs that are still unconfirmed and smooths any correction. Other runners are drawn 100 ms in the
   past and interpolated, so they move smoothly despite the 20 Hz updates.
-- **Same rules for everyone.** Levels, physics, enemies and traps are deterministic from the round seed and shared
-  by server and browser. Bots use the same movement and collisions as humans, with deterministic reaction mistakes
-  that depend on their skill level.
+- **Same rules for everyone.** Levels, physics and traps are deterministic from the round seed and shared by server
+  and browser; enemies chase the nearest runner, so only the server simulates them. Bots use the same movement and
+  collisions as humans, with deterministic reaction mistakes that depend on their skill level.
 - **Sessions survive hiccups.** Each player gets a secret session token separate from the public id; after a page
   reload or a short disconnection the player has 60 seconds to come back to the same seat.
 - **Abuse limits.** Origin check on HTTP and WebSocket requests, limits on message rate, room creation, payload
@@ -75,13 +75,13 @@ The full rules and mechanics are documented (in Italian) in [docs/REGOLE.md](doc
 npm test
 ```
 
-38 tests, all passing on 30/11/2026 (about 90 seconds). They include:
+38 tests, all passing on 30/11/2026 (about 1–2 minutes). They include:
 
 - 500 generated tracks and 1,500 races with bots and active enemies, checking that at least 90% of sampled tracks
   are completed at every bot level;
 - physics and rules: collisions, respawn, dash, jump tolerance, deadlines, the five rounds, spectators;
 - netcode: interpolation and replay of unconfirmed inputs;
-- integration with real WebSocket clients: authentication, host permissions, bots, ready state, spectators,
+- one end-to-end scenario with real WebSocket clients that checks authentication, host permissions, bots, ready state, spectators,
   reconnection, host handover, a real shove between two clients and rejection of client-sent shove values.
 
 `npm run format:check` verifies the code style (Prettier).
