@@ -3,8 +3,11 @@ import { DT, step } from './game.mjs';
 // Rebuild the local simulation from the server's acknowledgement, then replay unacknowledged inputs.
 export function reconcile(authoritative, pending, level, time) {
   const p = { ...authoritative, input: {} };
-  const rest = pending.filter(c => c.seq > authoritative.ack);
-  for (let i = 0; i < rest.length; i++) { p.input = rest[i].input; step(p, level, DT, time + (i + 1) * DT); }
+  const rest = pending.filter((c) => c.seq > authoritative.ack);
+  for (let i = 0; i < rest.length; i++) {
+    p.input = rest[i].input;
+    step(p, level, DT, time + (i + 1) * DT);
+  }
   return { player: p, pending: rest };
 }
 export function interpolate(a, b, alpha) {
