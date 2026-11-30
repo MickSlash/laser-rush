@@ -1,6 +1,6 @@
 # Sprite degli ostacoli
 
-Creati con il tool imagegen integrato, usando come riferimento il disegno dell'utente `B064DE09-9B97-4CD2-AD49-A905CFAE7C12.png`. Quattro generazioni separate. PNG originali RGBA 1254×1254 con trasparenza reale; il renderer seleziona il rettangolo utile e li ridimensiona senza modificare i file.
+Creati con il tool imagegen integrato, usando come riferimento il disegno dell'autore il disegno originale degli ostacoli. Quattro generazioni separate. PNG originali RGBA 1254×1254 con trasparenza reale; il renderer seleziona il rettangolo utile e li ridimensiona senza modificare i file.
 
 | File | Variante e comportamento |
 |---|---|
@@ -20,4 +20,4 @@ Use case: stylized-concept. Asset type: production-ready 2D platform game sprite
 3. a single BROWN RECTANGULAR BRICK BLOCK with TWO GREY DOWNWARD POINTING TRIANGULAR FANGS attached underneath, one fang longer than the other, like the top left of the reference. Isolated side-view game ceiling crusher, one object.
 4. a single low BROWN BRICK WEDGE, ramp slopes UP to the RIGHT, with FOUR CREAM TRIANGULAR SPIKES along the slope, like the bottom right of the reference. Isolated side-view game trap, one object.
 
-La nuova finale è disegnata via Canvas in prism-art.mjs, ispirata alla foto IMG_0600.JPG: vetro ambrato, montagne argentate, sfere e vortice. Non utilizza una copia fotografica come sfondo.
+La nuova finale è disegnata via Canvas in prism-art.mjs, ispirata alla foto un disegno originale: vetro ambrato, montagne argentate, sfere e vortice. Non utilizza una copia fotografica come sfondo.

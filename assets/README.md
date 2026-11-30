@@ -1,9 +1,9 @@
 # Sprite dei nemici
 
-Creati con lo strumento integrato Imagegen il 16 settembre 2026 a partire dalle immagini fornite dall'utente. Output PNG con alpha reale, copiati nel progetto senza alterare i file originali. Animazione procedurale per parti in enemies.mjs.
+Creati con lo strumento integrato Imagegen il 16 settembre 2026 a partire dalle immagini fornite dall'autore. Output PNG con alpha reale, copiati nel progetto senza alterare i file originali. Animazione procedurale per parti in enemies.mjs.
 
-- skull.png: riferimento «Generated Image September 16, 2026 - 3_15PM.jpg».
-- beast.png: riferimento «Generated Image September 16, 2026 - 3_14PM.jpg».
+- skull.png: riferimento un'immagine di riferimento.
+- beast.png: riferimento un'immagine di riferimento.
 - Motosega: disegno Canvas in enemies.mjs basato sullo schizzo a penna blu; non usa un asset raster generato.
 
 # Prompt utilizzati
@@ -24,14 +24,14 @@ Use case: background-extraction. Input image is the edit target. Create a game-r
 
 ## Collezione di 16 disegni — 16 settembre 2026
 
-I disegni sono forniti dall’utente. Undici PNG sono copiati senza alterazioni; cinque hanno lo sfondo estratto con lo strumento integrato imagegen (modalità edit, background-extraction). Alpha verificato nei file risultanti. Tutti i file finali sono salvati in `C:/Codice/LASER_GAME/assets/`. Le animazioni sono rig per parti Canvas in `creature-art.mjs`, non fotogrammi raster generati.
+I disegni sono forniti dall’autore. Undici PNG sono copiati senza alterazioni; cinque hanno lo sfondo estratto con lo strumento integrato imagegen (modalità edit, background-extraction). Alpha verificato nei file risultanti. Tutti i file finali sono salvati in `C:/Codice/LASER_GAME/assets/`. Le animazioni sono rig per parti Canvas in `creature-art.mjs`, non fotogrammi raster generati.
 
 | Nemico | File finale | Originale su H:/ | Preparazione |
 |---|---|---|---|
 | Corona Cometa | crown.png | 9C2A3AF1-396C-4795-80CB-AF7FAEEEA9BB.png | imagegen: ritaglio trasparente |
 | Spettro Urlante | ghost.png | B75F69A1-A1F3-47E7-9804-362EF2CDCCB2.png | imagegen: ritaglio trasparente |
 | Squalomorfo | shark.png | B2C91C8B-E146-444D-8024-81118C1D9670.png | imagegen: ritaglio trasparente |
-| Braciere Volante | ember.png | IMG_0617.PNG | imagegen: ritaglio trasparente |
+| Braciere Volante | ember.png | un disegno originale | imagegen: ritaglio trasparente |
 | Batterpipistrello | battery.png | 78EC9F2F-5855-4BF3-B8E8-400D0B31777D.png | PNG originale |
 | Canniblocco | cannon.png | 6952E3BA-42F9-4E2F-8BB8-38E9D5C9FF30.png | PNG originale |
 | Titanomech | mech.png | 8D04F9A5-FE13-495A-ACF3-893F1021DB1B.png | PNG originale |
@@ -50,4 +50,4 @@ Prompt identico per ognuno dei cinque ritagli, con il rispettivo originale come 
 > Use case: background-extraction. Edit target: the supplied drawing. Create a game-ready cutout of this EXACT character on a genuinely transparent RGBA background. Remove only the backdrop and ground shadow. Preserve original colors, thick outlines, texture, anatomy, all details, pose and proportions. Keep the whole character including flames, tails or floating shards. Center within frame with small transparent margins. No checkerboard painted into image, no replacement background, no text, no new details.
 
 ## Nuovi ostacoli
-Quattro sprite RGBA generati dal disegno dell'utente: flame-jet.png, emerald-shard.png, hanging-fang.png e toothed-ramp.png. Prompt e provenienza in [obstacles-prompts.md](obstacles-prompts.md).
+Quattro sprite RGBA generati dal disegno dell'autore: flame-jet.png, emerald-shard.png, hanging-fang.png e toothed-ramp.png. Prompt e provenienza in [obstacles-prompts.md](obstacles-prompts.md).
